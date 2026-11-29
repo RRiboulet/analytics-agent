@@ -5,7 +5,32 @@ services:
       dockerfile: .devcontainer/Dockerfile
     volumes:
       - ..:/workspace:cached
+      # This container's pi state is private to it. The explicit name is the
+      # one Compose already derived, kept so the existing volume (and its
+      # sessions) is reused rather than silently replaced by an empty one.
       - pi-config:/home/vscode/.pi
+      # The host-side shared pi state: credentials and model catalogs shared
+      # across every project that mounts the same host directory. The host's
+      # initializeCommand (devcontainer.json) runs setup-shared-pi-state.sh
+      # before the build, so the directory always exists with private
+      # permissions when Docker reads this mount; postCreate then links the
+      # container's agent dir to the files inside (link-shared-pi-state.sh).
+      # Sessions, settings, trust and review-triage stay private to this
+      # container's pi-config volume. The source is the same PI_SHARED_STATE_DIR
+      # override setup-shared-pi-state.sh honours (default
+      # ~/.pi/shared-agent-state), so relocating the shared state on the host
+      # moves the mount with it instead of pointing the container at a
+      # directory the setup step never populated.
+      - ${PI_SHARED_STATE_DIR:-${HOME}/.pi/shared-agent-state}:/shared-pi-state:rw
+      # This container's Vibe state is private to it too, with one deliberate
+      # difference from the pi volume above: it never holds credentials. Vibe
+      # reads provider keys from the process environment (MISTRAL_API_KEY
+      # arrives from the host environment through devcontainer.json), so there
+      # is no auth file on this volume to keep, migrate or lose - only config,
+      # sessions and trust. Explicit name for the same reason as pi-config: a
+      # Compose-derived name would move with a repo rename and silently point
+      # Vibe at an empty volume.
+      - vibe-config:/home/vscode/.vibe
     command: sleep infinity
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -55,5 +80,10 @@ volumes:
   # sessions) is reused rather than silently replaced by an empty one.
   pi-config:
     name: analytics-agent_devcontainer_pi-config
+  # Private to this project's Vibe state, credentials excepted by design (see
+  # the mount above); the explicit name keeps the volume stable across repo
+  # renames.
+  vibe-config:
+    name: analytics-agent-vibe-config
   analytics-postgres:
     name: analytics-postgres

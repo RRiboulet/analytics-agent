@@ -6,35 +6,92 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && curl -fsSL https://deb.nodesource.com/setup_lts.x | bash - \
     && apt-get install -y nodejs
 
-RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+# uv serves two masters here: the project's Python toolchain (postCreate runs
+# `uv sync` against Python 3.13) and the Mistral Vibe CLI below, which ships
+# through uv. The official installer runs with the directory it would
+# otherwise take from $HOME relocated onto /usr/local/bin, so the vscode user
+# the container actually runs as finds it on the default PATH (this build runs
+# as root; the installer's ~/.local/bin default would leave uv under /root);
+# UV_NO_MODIFY_PATH keeps the installer from editing shell profiles - the
+# base image already has /usr/local/bin on every PATH.
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 
-# Pin the coding agent. The baked my-agent-setup package (below) is built and
-# tested against the 1.5.x line; a floating install could break its extensions
-# on a rebuild. Bump this and .devcontainer/pi-agent-setup.version together.
-ARG PI_AGENT_VERSION=1.5.2
-RUN npm cache clean --force \
-    && npm install -g --no-audit --no-fund "@earendil-works/pi-coding-agent@${PI_AGENT_VERSION}" \
-    && pi --version
+# The agent CLIs this container installs are resolved at build time, not
+# hardcoded here. devcontainer.json's initializeCommand runs
+# .devcontainer/resolve-agent-versions.sh on the host before the build, which
+# reads .devcontainer/pi-cli.version ("latest" tracks npm's dist-tags.latest,
+# an exact pin stays offline) and writes .devcontainer/pi-cli.resolved - the
+# record this layer copies and installs. Copying the version file next to the
+# record makes a change on either side - a moved pin or a moved "latest" -
+# invalidate this cached layer on the next rebuild.
+# The version-policy gate every install layer runs first:
+# assert-agent-version-record.sh fails the build when an exact pin no longer
+# matches the record it is about to install from (a "latest" policy may differ
+# from its record; a missing or empty file fails loudly instead of comparing
+# to nothing). Offline coverage: .devcontainer/assert-agent-version-record.test.sh.
+COPY .devcontainer/assert-agent-version-record.sh /tmp/agent-versions/assert-agent-version-record.sh
+COPY .devcontainer/pi-cli.version .devcontainer/pi-cli.resolved /tmp/agent-versions/pi-cli/
+RUN version="$(cat /tmp/agent-versions/pi-cli/pi-cli.resolved)" \
+    && /tmp/agent-versions/assert-agent-version-record.sh pi-cli /tmp/agent-versions/pi-cli \
+    && npm cache clean --force \
+    && npm install -g --no-audit --no-fund "@earendil-works/pi-coding-agent@$version" \
+    && pi --version \
+    && test "$(pi --version)" = "$version"
 
-# The shared pi package (extensions + skills), baked at a pinned tag. The tag is
-# recorded once in .devcontainer/pi-agent-setup.version; the build fails if this
-# ARG and that file disagree, so a half-done bump cannot produce an image. The
+# The Mistral Vibe CLI is installed the same recorded-resolution way, from the
+# same kit run of resolve-agent-versions.sh: .devcontainer/mistral-vibe.version
+# ("latest" queries PyPI's package document, an exact pin stays offline) gives
+# .devcontainer/mistral-vibe.resolved, copied next to its version file so a
+# change on either side invalidates this cached layer too.
+#
+# The tool environment and the managed Python uv fetches are relocated into
+# /opt/uv (UV_TOOL_DIR / UV_PYTHON_INSTALL_DIR) so they survive this layer
+# world-readable under /opt rather than under /root, invisible to the vscode
+# user; the vibe shim lands on /usr/local/bin, already on every PATH.
+# `--python 3.14` is the Vibe-documented install form (it keeps uv off Python
+# versions the dependencies ship no wheels for yet); uv fetches that
+# interpreter itself, so the project's own Python 3.13 toolchain is untouched.
+COPY .devcontainer/mistral-vibe.version .devcontainer/mistral-vibe.resolved /tmp/agent-versions/mistral-vibe/
+RUN version="$(cat /tmp/agent-versions/mistral-vibe/mistral-vibe.resolved)" \
+    && /tmp/agent-versions/assert-agent-version-record.sh mistral-vibe /tmp/agent-versions/mistral-vibe \
+    && UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+       uv tool install --python 3.14 "mistral-vibe==$version" \
+    && vibe --version \
+    && test "$(vibe --version)" = "vibe $version"
+
+# The shared pi package (extensions + skills AND the Vibe work: the installer's
+# --vibe mode and vibe-plugin/ ship in the release), baked at the recorded
+# release. my-agent-setup.version ("latest" tracks the newest stable vX.Y.Z
+# release tag, an exact tag stays offline) resolves to my-agent-setup.resolved
+# - the tag this layer clones, at a stable real path (no symlink, no per-tag
+# directory): one release per image, so a checkout can address the baked copy
+# without knowing which tag it carries. The layer asserts the release can
+# serve both masters - the pi package and the Vibe seeding source - and
+# stamps the clone (.pi-agent-setup-tag), the record postCreate verifies
+# against the same .resolved file so a stale image (record moved, image not
+# rebuilt) fails there rather than silently loading the previous release. The
 # clone lives outside $AGENT_DIR on purpose: a named volume mounted at ~/.pi
-# copies the image's content only when the volume is empty, so a package baked
-# there would freeze at the first container's copy.
-COPY .devcontainer/pi-agent-setup.version /tmp/pi-agent-setup.version
-ARG PI_AGENT_SETUP_TAG=v1.14.0
-RUN test "${PI_AGENT_SETUP_TAG}" = "$(tr -d '\r\n' < /tmp/pi-agent-setup.version)" \
+# copies the image's content only when the volume is empty, so a package
+# baked there would freeze at the first container's copy.
+COPY .devcontainer/my-agent-setup.version .devcontainer/my-agent-setup.resolved /tmp/agent-versions/my-agent-setup/
+RUN tag="$(cat /tmp/agent-versions/my-agent-setup/my-agent-setup.resolved)" \
+    && /tmp/agent-versions/assert-agent-version-record.sh my-agent-setup /tmp/agent-versions/my-agent-setup \
+    && printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
     && mkdir -p /opt/pi-packages \
-    && git clone --depth 1 --branch "${PI_AGENT_SETUP_TAG}" \
+    && git clone --depth 1 --branch "$tag" \
          https://github.com/RRiboulet/my-agent-setup.git \
-         "/opt/pi-packages/my-agent-setup-${PI_AGENT_SETUP_TAG}" \
-    && ln -sfn "my-agent-setup-${PI_AGENT_SETUP_TAG}" /opt/pi-packages/my-agent-setup \
+         "/opt/pi-packages/my-agent-setup" \
     && test -f /opt/pi-packages/my-agent-setup/package.json \
-    && printf '%s\n' "${PI_AGENT_SETUP_TAG}" > "/opt/pi-packages/my-agent-setup-${PI_AGENT_SETUP_TAG}/.pi-agent-setup-tag" \
-    && rm -f /tmp/pi-agent-setup.version
-ENV PI_AGENT_SETUP_TAG=${PI_AGENT_SETUP_TAG}
-LABEL org.rriboulet.pi-package="${PI_AGENT_SETUP_TAG}"
+    && test -f /opt/pi-packages/my-agent-setup/scripts/install.sh \
+    && test -f /opt/pi-packages/my-agent-setup/vibe-plugin/plugin.json \
+    && printf '%s\n' "$tag" > /opt/pi-packages/my-agent-setup/.pi-agent-setup-tag \
+    && rm -rf /tmp/agent-versions/my-agent-setup
+
+# This container's Vibe state is a private named volume (docker-compose.yml),
+# the same discipline /home/vscode/.pi follows below: the directory exists in
+# the image so a first-run volume copies it, and arrives root-owned the same
+# way - postCreate repairs the ownership before anything writes into it.
+RUN mkdir -p /home/vscode/.vibe
 
 # Tooling for the project: the MCP server on :8000 runs here, and PostgreSQL is a
 # service of .devcontainer/docker-compose.yml, so nothing in this image talks to
