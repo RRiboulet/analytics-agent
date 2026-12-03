@@ -69,8 +69,8 @@ The existing implementation and tests should be preserved and evolved rather tha
 The target architecture is:
 
 ```text
-                    Local LLM
-                 llama.cpp / Gemma
+        provider-agnostic LLM layer
+   (llamacpp / openrouter / opencode — D007)
                         |
                         v
                   LangGraph Agent
@@ -93,7 +93,7 @@ The target architecture is:
                               metadata
 ```
 
-LangSmith provides observability across the agent workflow.
+Langfuse provides observability across the agent workflow (D005).
 The LLM should not be expected to memorize the database schema.
 Database knowledge should be discovered through metadata retrieval and MCP capabilities.
 
@@ -290,32 +290,16 @@ This status will also be useful for observability and future user interfaces.
 
 ---
 
-# 10. LangSmith
+# 10. Observability
 
-LangSmith should be integrated from the beginning of the agent implementation.
+The agent workflow is instrumented with **Langfuse** (D005, superseding the
+original LangSmith direction). Observability is a core feature, not an
+optional addition, and tracing is fail-open: runs are never gated on telemetry.
 
-Trace at minimum:
-* complete agent runs
-* LangGraph nodes
-* LLM calls
-* metadata retrieval
-* MCP tool calls
-* generated SQL
-* SQL execution
-* errors
-* retries
-* final answers
-
-Observability is considered a core feature rather than an optional addition.
-
-The purpose is to understand:
-* why an agent succeeded
-* why it failed
-* what SQL it generated
-* which metadata it retrieved
-* how many iterations it required
-* where latency occurs
-* which tool calls were unnecessary
+Deployment is Langfuse Cloud by default; the self-hosted hatch is a
+`LANGFUSE_HOST` change with no code change. Traces cover complete agent and
+manager runs — LangGraph nodes, LLM calls, metadata retrieval, MCP tool calls,
+generated SQL, errors, retries and final answers (M5).
 
 ---
 
@@ -356,7 +340,8 @@ Evaluation should consider:
 * failure rate
 * latency where practical
 
-LangSmith should be used for tracing and, where appropriate, evaluation.
+Tracing is provided by Langfuse (D005); evaluation runs through the
+deterministic harness with reference-SQL judging (M6).
 
 ---
 
@@ -380,631 +365,187 @@ Database credentials and direct PostgreSQL implementation details should remain 
 
 ---
 
-# 13. Development Milestones
+# 13. Milestones (M0–M8, all complete)
 
 ## M0 — Architecture Discovery
 
-Status: pending
-
-Inspect the existing implementation.
-
-Document:
-* current architecture
-* reusable components
-* required refactoring
-* database assumptions
-* MCP assumptions
-* risks
-* proposed V2 implementation sequence
-
-No large implementation changes should be made during M0.
-
----
+Inspected the existing V1 implementation and documented the current
+architecture, reusable components, required refactoring, database/MCP
+assumptions, risks and the proposed V2 implementation sequence. No
+implementation changes were made.
 
 ## M1 — Realistic Database
 
-Status: pending
+Built the reproducible Olist relational dataset: source CSVs in `data/olist/`,
+realistic schema + server-side `COPY` load in `db/init/01_schema.sql` /
+`02_load.sql` (PKs, FKs, CHECKs, justified indexes), Docker Compose
+integration, and static + live-DB tests. Verified: a fresh
+`docker compose down -v && up -d postgres` initializes all 9 tables with row
+counts matching every source CSV, zero orphan FK rows, the read-only role
+denies writes, and the full MCP path works against Olist data.
 
-Replace the toy database with the Olist-based relational dataset.
+Key decisions: `data/` (source CSVs) vs `db/init/` (schema + load SQL) role
+separation; `geolocation` kept as a dimensional lookup without a natural key;
+missing translation entries added as a documented `INSERT` in `02_load.sql`;
+zip codes as `TEXT` (leading zeros), money as `NUMERIC(10,2)`, timestamps as
+`TIMESTAMP`. Hardening: DB integration tests retry the connection before
+skipping and assert `InsufficientPrivilegeError` for write denial;
+`02_load.sql` runs `ANALYZE` so fresh databases have planner statistics.
 
-Goals:
-
-* reproducible dataset acquisition
-* transformed relational schema
-* PostgreSQL initialization
-* SQL schema scripts
-* seed/load scripts
-* indexes and constraints
-* tests
-* Docker Compose integration
-
-Success criterion:
-
-A fresh environment can initialize the realistic database reproducibly.
-
----
+Tool rename (user-requested, M2-aligned): MCP tools renamed to generic
+discovery names — `list_factory_tables` → `list_tables`,
+`describe_factory_table` → `describe_table`, `query_factory_data` → `query`;
+the database and roles were renamed to match the dataset (db `factory` →
+`olist`, roles `factory_admin`/`factory_readonly` →
+`olist_admin`/`olist_readonly` — the read-only role is `olist_readonly`,
+created by `db/init/03_readonly_role.sql`; volume `factory-postgres` →
+`olist-postgres`; server name `mcp-analytics-demo`). `query` surfaces real
+SQL execution errors (missing column/table) instead of masking them as an
+unavailable database, while genuine infrastructure failures keep the generic
+message, so the agent can self-correct. The SQL safety layer accepts CTE
+queries: the gate checks the DML/Keyword/CTE family explicitly and still
+verifies the actual leading word, so quoted identifiers named `with` remain
+rejected and multi-statement/mutation guards are unchanged.
 
 ## M2 — MCP Analytics Capabilities
 
-Status: complete (see the detailed section below).
-
-Success criterion:
-The database can be meaningfully explored through MCP without the agent needing
-direct PostgreSQL access.
-
----
-
-## M2 — MCP Analytics Capabilities
-
-Status: complete.
-
-Implemented (all read-only, following the existing tool/module conventions):
-
-* `get_relationships` — foreign-key graph (child table/column → parent table/column) via
-  `pg_constraint`, so the agent can discover how to join tables.
-* `get_sample_rows` — bounded, arbitrary sample rows from one table, to inspect real
-  values (statuses, ids, formats) before writing a query.
-* `get_table_statistics` — exact row count for every public table (single `UNION ALL`).
-* `get_column_statistics` — total rows, distinct non-null count, null count, min/max and
-  data type for one column.
-* New `PostgresClient` methods in `app/data_sources/postgres.py`; table/column names are
-  validated against `information_schema` then identifier-quoted (no injection path).
-* All four registered in `app/tools/registry.py` (tool count 3 → 7).
-* Unit tests in `tests/test_analytics_tools.py` (response contract, blank/unknown inputs,
-  infrastructure-error masking, read-only annotations, empty-database edge case).
-* Live-DB integration tests in `tests/test_olist_database.py` (FK set, bounded samples,
-  exact counts, column stats against real Olist data).
-
-Decisions made during M2:
-
-* The `limit` parameter of `get_sample_rows` is capped at 100 (matches `MAX_ROWS`).
-* `get_table_statistics` uses exact `COUNT(*)` rather than planner estimates: only 9 tables
-  and a single `UNION ALL`, and exactness matters for an analytics agent; the 1M-row
-  `geolocation` count is still fast (~100ms).
-* `get_column_statistics` reports distinct *non-null* values and a separate null count.
-* Table/column inputs are validated against `information_schema` then quoted, so unknown
-  names return a clear "not found" result instead of a SQL error.
-* Fixed a shared serializer gap discovered during M2 validation (`app/middleware.py`):
-  `structuredContent` rows containing `date`/`datetime`/`time` (e.g. timestamps from
-  `get_sample_rows`, or `min`/`max` of a timestamp column) could not be JSON-encoded and made
-  every such call fail. The serializer now emits ISO-8601 strings. This also fixes a latent
-  failure in the pre-existing `query` tool for any result containing a timestamp/date.
-
-Verified:
-
-* `uv run pytest` → 43 passed (42 after M2 + 1 empty-database edge case; 25 pre-M2).
-* New tool modules and new client methods reach 100% line/branch coverage.
-* `ruff check .` clean for all new/changed code (see note below).
-* Live DB: `get_relationships` returns the 7 expected FKs; `order_status` column stats are
-  sensible (8 distinct, 0 null); table counts match source CSVs.
-
-Note: `ruff format --check .` and `ruff check .` report pre-existing deviations in code
-not touched by M2 (`app/data_sources/postgres.py` `list_tables`/`fetch_many`/`describe_table`
-lines and `app/sql_safety.py`). These predate M2 and are left unresolved per AGENTS.md
-(no unrelated formatting churn).
-
-# M3 — Metadata + pgvector
-
-Status: complete (see the detailed section below).
-
-Create the database metadata model and semantic retrieval layer.
-
-Goals:
-* metadata generation
-* embeddings
-* pgvector storage
-* semantic search
-* retrieval tests
-
-Success criterion:
-A natural-language analytical question can retrieve the relevant tables, columns and
-relationships without sending the complete schema to the LLM.
+Added four read-only tools: `get_relationships` (FK graph via
+`pg_constraint`), `get_sample_rows` (bounded; table/column validated against
+`information_schema` then identifier-quoted), `get_table_statistics` (exact
+`COUNT(*)` per table, single `UNION ALL`) and `get_column_statistics` (rows,
+distinct non-null, nulls, min/max, type). Tool count 3 → 7; unit + live-DB
+tests; new modules at 100% line/branch coverage. Fixed a shared serializer
+gap in `app/middleware.py`: `date`/`datetime`/`time` values now serialize as
+ISO-8601 strings (previously broke `query` for timestamp-bearing results).
 
 ## M3 — Metadata + pgvector
 
-Status: complete.
-
-Implemented (all read-only, following the existing module/tool conventions):
-
-* PostgreSQL image switched to `pgvector/pgvector:pg16` (same Postgres 16, + the `vector`
-  extension). `db/init/04_metadata.sql` creates the extension and the `metadata_documents`
-  table (id, entity_type, entity_id, title, content, doc_metadata jsonb, `vector(384)`
-  embedding) with an HNSW cosine index, and grants `olist_readonly` SELECT.
-* `app/metadata_seed.json` — curated business meaning + retrieval keywords for every Olist
-  table and the key monetary/time/quality columns.
-* `app/metadata.py` — `build_metadata_documents()` combines auto-generated schema facts
-  (columns, data types via `describe_table`, FK graph via `get_relationships`) with the
-  curated seed into one self-contained document per table, column and relationship.
-* `app/embedder.py` — `MetadataEmbedder` (fastembed `BAAI/bge-small-en-v1.5`, ONNX, fully
-  local, deterministic model in a fixed `cache_dir`) with a process-wide lazy `get_embedder()`.
-* New `PostgresClient` methods: `ensure_metadata_schema`, `replace_metadata_documents`
-  (idempotent, atomic), `search_metadata` (cosine top-k). Table/column identifiers remain
-  safe; the vector is passed as a validated literal.
-* New read-only MCP tool `search_metadata(question, top_k)` (registered, tool count 7 → 8).
-* `scripts/seed_metadata.py` — reproducible admin-role seeding pipeline that (re)builds and
-  replaces the metadata index; the running server stays on the read-only role.
-* `metadata_documents` is treated as infrastructure: it is excluded from `list_tables`,
-  `describe_table`, `get_sample_rows`, `get_column_statistics` and `get_table_statistics` so
-  it never surfaces as a queryable analytics source (analytics schema stays at 9 tables).
-* Unit tests in `tests/test_metadata_tools.py` (embedder, document builder incl. legacy
-  string seed and unknown-entity defaults, search_metadata response contract, blank/invalid
-  inputs, infra-error masking, read-only annotation, empty-replace short-circuit).
-* Live-DB integration tests in `tests/test_metadata_database.py` (vector extension present,
-  seeding idempotent, read-only role can SELECT, semantic-search relevance + ordering,
-  metadata table hidden from analytics tools).
-
-Verified:
-
-* `uv run pytest` → 60 passed (43 pre-M3 + 17 new).
-* M3 modules (embedder, metadata builder, search_metadata, config, client methods) at 100%
-  line/branch coverage; remaining live-DB-only client infra lines are the pre-existing M2
-  lines that require an unreachable-db state.
-* Ruff clean for all new/changed code (remaining errors are the same pre-existing
-  deviations in `sql_safety.py` and two `postgres.py` lines, per AGENTS.md).
-* Live DB: revenue query retrieves `order_items`/`order_items.price`/product-category join
-  in the top hits; the metadata table does not appear in `list_tables`.
-
----
+Semantic metadata retrieval: Postgres image switched to
+`pgvector/pgvector:pg16`; `db/init/04_metadata.sql` creates `metadata_documents`
+(`vector(384)`, HNSW cosine index, SELECT granted to `olist_readonly`);
+curated `app/metadata_seed.json` plus auto-generated schema facts build one
+self-contained document per table/column/relationship; fastembed
+`BAAI/bge-small-en-v1.5` embedder (fully local, deterministic); read-only
+`search_metadata(question, top_k)` MCP tool (tool count 7 → 8);
+`scripts/seed_metadata.py` for reproducible admin-role seeding.
+`metadata_documents` is excluded from every analytics tool (schema stays at
+9 tables). Live DB: the revenue question retrieves order_items /
+product-category joins in the top hits.
 
 ## M4 — First LangGraph Agent
 
-Status: complete
-
-Implemented a standalone analytics agent (`app/agent/`) that consumes the MCP
-server (DB access only through the read-only tools, per D006) and a local
-OpenAI-compatible LLM.
-
-* `app/agent/state.py` — explicit `AgentState` TypedDict + `AgentStatus` (the nine
-  PLAN §9 states).
-* `app/agent/graph.py` — LangGraph state machine: understand -> retrieve metadata
-  (`search_metadata`) -> generate SQL -> validate (read-only) -> execute (`query`)
-  -> analyze -> answer, with a retry router and a bounded `AGENT_MAX_ATTEMPTS`
-  limit so invalid/erroring queries recover but never loop forever. On retry the
-  prior validation/execution error is fed back to the model so it can correct
-  its SQL instead of blindly regenerating the same failing query.
-* `app/agent/llm.py` — stateless OpenAI-compatible client (config-driven
-  `LLM_BASE_URL`/`LLM_MODEL`, default llama.cpp on port 8080 with model
-  `gemma-4` matching the server's `--alias`; `LLM_MAX_TOKENS` caps output so the
-  `--reasoning on` model doesn't spend its budget on chain-of-thought) plus a
-  deterministic `FakeLLM` for tests.
-* `app/agent/capabilities.py` — wraps the MCP server via `langchain-mcp-adapters`;
-  surfaces query errors as the recovery signal and raises (never fabricates) on a
-  total transport failure.
-* `app/agent/tracing.py` — fail-open Langfuse tracer: enabled only when
-  `LANGFUSE_PUBLIC_KEY` is present; otherwise un-instrumented.
-* `app/agent/entrypoint.py` — `run()` API + CLI `python -m app.agent [--json] '<question>'`.
-* Agent-as-MCP-tool is deliberately deferred to M7.
-
-Decisions made during M4:
-
-* **Process topology (D-M4-1)**: standalone agent process; clear boundary between
-  the MCP server and the agent.
-* **LLM provider (D-M4-2)**: OpenAI-compatible endpoint configured by env; default
-  `http://host.docker.internal:8080/v1` (host-reachable llama.cpp server), model
-  `gemma-4` (must match the server's `--alias`). `LLM_MAX_TOKENS` caps output so
-  the reasoning-enabled model cannot crowd out its final SQL/answer.
-* **MCP transport (D-M4-3)**: reuse `langchain-mcp-adapters`; no custom transport.
-* **Observability (D-M4-4)**: Langfuse (self-hosted, free) as the tracer; D005
-  updated accordingly; fail-open.
-* **Public surface (D-M4-5)**: CLI + `run()` for M4; agent-as-tool defer to M7.
-
-Verified:
-
-* `uv run pytest` -> 84+ passed (unit: graph, state, capabilities, LLM client,
-  tracing, entrypoint; live-DB integration drives the read-only MCP boundary).
-* New agent modules at ~100% line coverage (graph/state/llm/capabilities/tracing
-  flat 100%); remaining 2 module-entry guard lines are exercised by a subprocess
-  test but only run at process entry.
-* Full gate clean: `ruff format --check .` and `ruff check .` pass.
-
-Subsequent hardening (agent LLM failures — the reported `httpx.ReadTimeout`):
-
-* LLM calls now raise a typed `LLMError`, and the graph recovers from model
-  failures (timeout/transport/HTTP/parse) exactly like it already does for SQL
-  errors: bounded retry up to `AGENT_MAX_ATTEMPTS`, then a clean `failed`
-  status with the error surfaced in the CLI output. A slow local model no
-  longer crashes the run with a raw `httpx.ReadTimeout` traceback, and the
-  agent never fabricates an answer on model failure.
-* Defaults tuned to the reference local model (CPU-bound, ~1-3 tok/s):
-  `LLM_TIMEOUT_SECONDS` 120 → 300 per call, plus a separate
-  `LLM_ANSWER_MAX_TOKENS=512` cap so a `--reasoning on` model cannot spend the
-  4096-token SQL-generation budget on chain-of-thought before the answer.
-
-Success criterion met: the agent answers a representative set of analytical
-questions against the realistic database (validated live with a deterministic
-LLM; SQL/answer quality depends on the served model).
-
----
+Standalone agent in `app/agent/` consuming the MCP server through the
+read-only boundary (D006): explicit `AgentState`/`AgentStatus`; LangGraph
+graph (understand → retrieve metadata → generate SQL → validate → execute →
+analyze → answer) with bounded `AGENT_MAX_ATTEMPTS` retries that feed the
+prior validation/execution error back to the model; config-driven
+OpenAI-compatible LLM client (D007) plus a deterministic `FakeLLM`; MCP
+access via `langchain-mcp-adapters` that raises (never fabricates) on total
+transport failure; fail-open Langfuse tracer (D005); CLI
+`python -m app.agent` + `run()`. D008: agent-as-MCP-tool deferred to M7.
+Hardening: LLM failures raise a typed `LLMError` and recover exactly like
+SQL errors; defaults tuned to the reference local model
+(`LLM_TIMEOUT_SECONDS=300`, separate `LLM_ANSWER_MAX_TOKENS`).
 
 ## M5 — Observability (Langfuse)
 
-Status: complete
-
-Instrument the complete agent workflow.
-
-Success criterion:
-An individual agent run can be inspected end-to-end, including metadata retrieval, LLM calls, generated SQL, MCP calls, retries and final answer.
-
-Implemented (D005: Langfuse — currently Langfuse Cloud, see D005; the original
-"LangSmith" milestone title was superseded by D005 during M4):
-
-* `app/agent/tracing.py` — `AgentTracer` now builds the full graph-invoke config:
-  callbacks + `analytics-agent`/`v2` tags + the question as trace metadata
-  (`run_config(question)`). Both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are
-  required to enable (a public key alone can never export), and any tracer setup
-  failure disables tracing for that run instead of breaking it — the fail-open
-  property from M4 is now actually robust (handler construction is guarded).
-* LLM calls are visible in traces: `LLMClient` runs both completions through a named
-  nested runnable (`generate_sql` / `generate_answer`) so prompt-in/completion-out
-  appear under the graph nodes instead of being invisible behind raw `httpx`.
-* MCP tool calls are captured through langchain-core callback-context propagation
-  into `MCPCapabilities`' runnable tools (verified by a spy-handler test); no
-  changes to the MCP boundary itself.
-* Graph-node spans carry the state transitions, so generated SQL, retrieved
-  metadata, validation/execution errors, retries and the final answer are all
-  inspectable per node.
-* `entrypoint` attaches the run config and explicitly flushes the handler after
-  every run (including failed ones).
-* Tests: tracer enabled/disabled/partial-credentials/init-failure/flush behavior,
-  plus an end-to-end test asserting the graph trace contains the nested LLM runs
-  and MCP tool calls. Fail-open semantics are covered.
-
-Subsequent hardening (silent MCP discovery failures):
-
-* Discovery-call validity is no longer silently degraded to empty schema/metadata:
-  `AgentState.retrieval_errors` records per-tool `valid=false` results (masked
-  infrastructure errors, unknown tools), making them visible in the trace.
-* Failure policy: only a broken *schema* discovery (`list_tables` /
-  `get_relationships`) makes the schema untrustworthy — it retries (bounded by
-  `AGENT_MAX_ATTEMPTS`) and the shared `retry` node re-runs *retrieval* for it,
-  while SQL retries still go straight back to generation; persistent schema
-  failure ends the run with `failed` and the tool error surfaced in the CLI
-  output. A `search_metadata` failure alone degrades the run to schema-only
-  retrieval: the failure is recorded in `retrieval_errors`/trace but the run
-  proceeds and is not an error for the caller. Exceptions from `call_tool`
-  keep propagating (unchanged behavior).
-* `.env` (if present) is loaded by the tracer via `find_dotenv(usecwd=True)`,
-  matching pydantic Settings resolution; unit tests never export telemetry
-  (autouse conftest fixture strips `LANGFUSE_*` keys).
-
-Verified:
-
-* `uv run pytest` -> all passed (60 pre-M5 unit/component + new tracing tests).
-* `ruff format --check .` and `ruff check .` clean.
-* Live behavior validated with the spy-callback harness (no Langfuse backend needed):
-  trace contains `LangGraph` -> nodes -> `generate_sql` (nested LLM run) ->
-  tool calls -> `generate_answer`.
-
-Note: end-to-end export correctness against a running Langfuse server remains a
-manual verification step (unit tests use spies/stubs by design; the tracer is
-fail-open and never gates a run).
-
----
+Full-graph traces (D005): `run_config(question)` builds callbacks + tags +
+trace metadata; both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` required
+to enable; tracer setup failure is fail-open. LLM calls run as named nested
+runnables (`generate_sql` / `generate_answer`) so prompt-in/completion-out
+appear under the graph nodes; MCP tool calls captured via langchain-core
+callback propagation; entrypoint flushes after every run, including failed
+ones. Hardening: degraded retrieval is visible — `AgentState.retrieval_errors`
+records `valid=false` tool results; a broken schema discovery
+(`list_tables`/`get_relationships`) retries and ends the run as `failed` when
+persistent, while a `search_metadata` failure alone degrades the run to
+schema-only retrieval without failing it. Verified with a spy-callback
+harness; end-to-end export against a live Langfuse server remains a manual
+step (tracer is fail-open and never gates a run).
 
 ## M6 — Evaluation
 
-Status: complete
-
-Create the initial analytical benchmark and evaluation process.
-
-Success criterion:
-Agent performance can be measured rather than judged only through manual experimentation.
-
-### M6 — Evaluation
-
-Status: complete.
-
-Core decision: **ground truth = reference SQL + its result set**, not reference prose.
-Each benchmark case pairs a natural-language question with a version-controlled
-reference SQL statement; judging is fully deterministic (no LLM in the judging
-path). A case passes when the agent run completed AND the agent's result set
-matches the reference result set (order-insensitive unless the case is
-`ordered`, numeric tolerance 1e-6 relative; column aliases are ignored).
-
-Implemented:
-
-* `data/evaluation/olist_v1.yaml` — 30 benchmark cases (10 easy / 12 medium /
-  8 hard) across revenue, orders, customers, sellers, products, payments,
-  reviews, time and delivery themes; each with `reference_sql`,
-  `expected_tables` (relevance diagnostic), difficulty, category and an
-  optional `ordered` flag for top-N/trend questions. Reference SQL is
-  validated through the read-only safety layer at load time.
-* `app/evaluation/dataset.py` — schema-checked loading (`EvalCase`,
-  `DatasetError`): required fields, difficulty enum, unique ids, boolean
-  `ordered`, read-only reference SQL (same `validate_and_bound_query` gate as
-  the agent).
-* `app/evaluation/judges.py` — `compare_result_sets` (value multisets per row,
-  numeric relative tolerance, ordered/unordered modes, alias-agnostic,
-  type-strict) and `referenced_tables` (word-boundary relevance scan).
-* `app/evaluation/runner.py` — `EvaluationRunner` reuses `_run_question` so
-  every case is a genuine agent run (real LLM, real MCP read-only boundary);
-  a delegating `CountingCapabilities` wrapper records per-tool call counts
-  without touching the M4/M5 capability layer. Per-case record: status,
-  passed, attempts, latency, tool calls, agent SQL, comparison detail,
-  missing expected tables, failure reason, answer.
-* `app/evaluation/report.py` — `aggregate` (pass/failure rate, by difficulty
-  and category, attempts distribution, avg latency/attempts, tool-call total,
-  retried cases, table-relevance misses, failed ids) + markdown rendering.
-* `scripts/run_evaluation.py` — CLI (`uv run python -m scripts.run_evaluation
-  [--case ID] [--from N --to M] [--category CAT] [--difficulty easy|medium|hard]
-  [--out DIR]`); selection via `select_cases`: the 1-based inclusive range
-  addresses the *raw dataset* order (e.g. `--from 1 --to 10` = overall cases
-  1–10), and the id/category/difficulty filters narrow that slice. Writes
-  `summary.json`, per-case `results.json` and `report.md`, flushing after
-  every case so interrupted long runs keep partial results. Reuses
-  `AgentTracer` (fail-open) and closes capabilities.
-* Tests: `tests/test_evaluation.py` (39 cases incl. dataset validation,
-  comparison semantics, runner behavior with FakeLLM + stub, report math)
-  and `tests/test_evaluation_database.py` (live-DB: every reference SQL
-  executes through the read-only boundary, returns 1..max_rows rows).
-* Dependency: `pyyaml` added as a direct dependency (dataset loader).
-
-Decisions made during M6:
-
-* **Judge method**: reference-SQL result comparison over exact SQL match
-  (equivalent SQL must pass) and over LLM-as-judge (non-deterministic;
-  deferred beyond M6). Answer prose is not graded in M6.
-* **Comparison semantics**: rows compared as sorted value tuples so column
-  aliases don't matter; numbers compared with 1e-6 relative tolerance
-  (accumulation-order noise), strings/timestamps compared exactly; type
-  mismatches (`"1.0"` vs `1.0`, `true` vs `1`) count as mismatches.
-* **Ordered cases**: explicit `ordered: true` flag instead of heuristics;
-  ordered reference SQL includes deterministic tie-breaking.
-* **Reference SQL bounded like agent SQL**: the dataset-level test asserts
-  every reference result stays within `max_rows` (100), so neither side of a
-  comparison is truncated by the shared MCP row bound.
-
-Verified:
-
-* `uv run pytest` → all passed, incl. the live-DB benchmark validation
-  against the seeded Olist database (all 30 reference statements execute).
-* New `app/evaluation/` modules at 100% line/branch coverage.
-* `ruff format --check .` and `ruff check .` clean.
-* Live end-to-end benchmark run against the real LLM remains a manual step
-  (unit tests never call llama.cpp, matching M4/M5 practice).
-
----
+Deterministic benchmark harness. Core decision: ground truth = reference SQL
++ its result set, not reference prose; judging is fully deterministic (no LLM
+in the judging path). 30 cases (10 easy / 12 medium / 8 hard) in
+`data/evaluation/olist_v1.yaml`, each pairing a question with version-
+controlled reference SQL (validated through the read-only safety layer at
+load time and bounded like agent SQL, ≤100 rows). `compare_result_sets`
+judges value multisets per row with 1e-6 relative numeric tolerance,
+order-insensitive unless `ordered: true`, alias-agnostic and type-strict;
+`referenced_tables` gives a word-boundary relevance diagnostic.
+`EvaluationRunner` reuses `_run_question` so every case is a genuine agent
+run; a `CountingCapabilities` wrapper records per-tool call counts;
+`scripts/run_evaluation.py` writes `summary.json`/`results.json`/`report.md`,
+flushing after every case. Tests cover dataset validation, comparison
+semantics, runner behavior and report math.
 
 ## M7 — Autonomous Analytics Manager
 
-Status: pending (staged delivery, see below)
+The manager composes analyst runs — it never touches the database itself
+(D009): fixed pipeline decompose → sub-analyses → inspect/follow-up →
+synthesize on top of `app/agent/` (unchanged). Every evidence item is a full
+grounded, read-only, individually traced analyst run.
 
-Extend the evidence-driven analytics agent toward autonomous analytical tasks:
-decompose high-level requests, run multiple analyses, compare periods,
-investigate anomalies, perform follow-ups and synthesize management-level
-reports.
-
-Core decision: the manager sits on top of the analyst agent (M4) and
-**composes analyst runs — it never touches the database itself**. Every
-evidence item is produced by a full grounded, read-only, individually traced
-analyst run. A new `app/manager/` package (state, evidence records, three
-discrete LLM calls, LangGraph, entrypoint) invokes the existing analyst
-`run()`; `app/agent/` stays unchanged.
-
-Workflow:
-
-```text
-Management request
-  → DECOMPOSE   → ≤4 concrete sub-questions (validated, schema hint = table names only)
-  → SUB-ANALYSES → sequential analyst runs; failures recorded, not retried here
-  → SYNTHESIZE  → human-readable report grounded only in accumulated evidence
-```
-
-Stage A — groundwork (deliver first):
-
-* M7.1 — `ManagerState`, `EvidenceRecord`, decompose LLM call + validation
-  (non-empty, deduped, ≤4 sub-questions, table-name list as schema hint).
-  Status: complete. New `app/manager/` package: `state.py` (`ManagerState`,
-  `ManagerStatus` mirroring the agent's state conventions), `evidence.py`
-  (`EvidenceRecord` + `from_agent_state()` factory over the M4 agent's public
-  state — bounded SQL, actual rows, answer, error precedence as reported by
-  the entrypoint), `llm.py` (`ManagerLLM` protocol, `ManagerLLMClient`
-  extending the agent's `LLMClient` to share transport/auth/traced-runnable
-  plumbing, `FakeManagerLLM`), `decompose.py` (deterministic
-  `parse_sub_questions` — strips fences/bullets/numbering, drops orphan
-  markers, order-preserving dedupe, hard cap `MAX_SUB_QUESTIONS = 4` per D009;
-  `DecompositionError` for unusable output, `LLMError` propagates unchanged —
-  and the `decompose_request` call+validate seam for M7.2). `app/agent/`
-  unchanged. Tests: `tests/test_manager_components.py` (23 tests); all
-  `app/manager` modules at 100% line + branch coverage.
-* M7.2 — orchestration graph: decompose → sequential sub-runs → evidence
-  accumulation. Sub-analysis failure is recorded and the run continues;
-  all sub-analyses failing fails the manager cleanly.
-  Status: complete. `app/manager/graph.py` — `build_manager_graph`:
-  `decompose` → (conditional) `run_sub_analyses` / `retry` / `fail`.
-  `ManagerServices` injects the LLM, a `run_analyst` callable (the D009
-  composition seam; actual wiring with shared capabilities + tracer config
-  is M7.4) and the table-name schema hint, which defaults to the curated
-  `metadata_seed.json` table keys so the manager never touches the database.
-  Failure policy: transient `LLMError` on decompose retries bounded
-  (`max_attempts`, default 2 — the common hosted-model failure mode, 429/
-  timeouts); `DecompositionError` fails immediately (deterministic output
-  does not improve on retry); a failing sub-analysis is recorded in
-  `sub_analysis_errors` and the run continues; only all-failing fails the
-  manager. Sub-analyses stay sequential per D009 (with hosted models
-  parallelism is a pure later optimization — the evidence list is
-  order-independent). `ManagerStatus` gained `retrying`; `ManagerState`
-  gained `llm_error`/`attempts`. Tests: `tests/test_manager_graph.py`
-  (12 tests, hermetic via `FakeManagerLLM` + stub analyst runner);
-  `app/manager` at 100% line + branch coverage.
-* M7.3 — synthesis: report generated by the agent (returned by `run()` and
-  printed by the CLI) + deterministic groundedness check outside the LLM path
-  (every number in the report must be traceable to a numeric value returned
-  by an executed analysis or supplied in the original management request;
-  manager-generated sub-questions, SQL constants, analyst prose, and derived
-  figures are not evidence). Matching is strict floating-point exactness
-  (1e-6 relative), and SQL must return any value the report cites. Violation
-  = failed run, never ship a fabricated report.
-  Status: complete. `app/manager/synthesize.py` — `extract_report_numbers`
-  (US/JSON numeric plus scientific notation, rejects ambiguous
-  localization), `collect_evidence_values` (numeric cells only; bools and
-  strings — incl. ISO timestamps — never scanned, mirroring the M6 judges'
-  type-strictness), `groundedness_violation(report, evidence, task="")`
-  (evidence rows and original-request numbers only; strict 1e-6 matching)
-  and `format_evidence` (the synthesis prompt's grounding text).
-  `ManagerLLM` gained `synthesize(request, evidence)`; `ManagerLLMClient`
-  traces it as `synthesize_report`; the synthesis prompt forbids rounding,
-  derived numbers and numbering so grounded reports pass the check.
-  Graph: new `synthesize` node after sub-analyses (routed only when the run
-  completed); success stores the report and completes; a groundedness
-  violation fails the run without storing the report (no retry —
-  deterministic output reproduces the violation); synthesis `LLMError`
-  reuses the bounded retry, routed to synthesis by evidence presence (the
-  attempt budget is shared with decompose, keeping a single hard bound).
-  `ManagerState` gained `groundedness_error`. Tests:
-  `tests/test_manager_synthesize.py` (22 tests incl. graph integration);
-  `app/manager` at 100% line + branch coverage.
-* M7.4 — surface + observability: CLI + `run()` (optional `--out` writes
-  `report.md` + `evidence.json`), manager-level trace spans so Langfuse shows
-  manager run → analyst sub-runs → nodes.
-  Status: complete. `app/manager/entrypoint.py` — `run_manager()` + CLI
-  (`python -m app.manager [--json] [--out DIR] '<request>'`),
-  `ManagerRunResult` (report/status/sub_questions/evidence/attempts/error;
-  error precedence decomposition → groundedness → llm → first sub-analysis
-  error only when the run failed). Wiring: one shared `MCPCapabilities`
-  instance for all sub-analyses (single MCP connection); one
-  `ManagerLLMClient` serves both the manager calls and the analyst sub-runs
-  (it extends `LLMClient`, so it satisfies both protocols);
-  `create_manager_llm()` mirrors the agent's `LLM_PROVIDER` selection. The
-  fail-open `AgentTracer` config is passed to the manager graph *and* every
-  analyst sub-run, so one Langfuse trace nests manager run → analyst
-  sub-runs → nodes; tracer flushes after every run, including crashes.
-  `--out` writes `report.md` (only when a report exists) and
-  `evidence.json` (always: status, sub-questions, errors, evidence
-  records). New setting `MANAGER_MAX_ATTEMPTS` (default 2) bounds the
-  manager's shared retry budget. Tests: `tests/test_manager_entrypoint.py`
-  (18 tests: tracer-config propagation to both graphs, e2e with fakes,
-  groundedness surfacing, artifacts, CLI variants, provider selection,
-  subprocess module guard). Coverage: all manager modules at 100% line+
-  branch except the two process-entry guard lines in
-  `entrypoint.py`/`__main__.py` (subprocess-executed; same accepted pattern
-  as `app/agent/entrypoint.py` since M4). Stage A complete: live
-  end-to-end validation against the real LLM is the remaining manual step.
-
-Stage B — agentic follow-up (once Stage A is stable):
-
-* M7.5 — inspect node: the manager reviews findings and may request one
-  bounded follow-up round (≤1 round, ≤2 queries) for anomaly investigation
-  or drill-down; slots in as a conditional edge before synthesis.
-  Status: complete. The manager passes its accumulated evidence through the
-  inspect stage before synthesis (D009 Stage B): the model reviews the
-  sub-analysis evidence and may request at most 2 follow-up questions; a
-  follow-up round runs exactly once and its evidence is appended (marked
-  `is_follow_up`, numbered after the sub-analyses), so follow-up results are
-  also grounds for the report's groundedness check. Implemented:
-  `app/manager/inspect.py` — `MAX_FOLLOW_UP_QUESTIONS = 2`, `FollowUpError`,
-  deterministic `parse_follow_up_questions` (0..2, deduplicated, order-
-  preserving; empty output or an explicit `NONE`/`N/A` marker is a *valid*
-  "no follow-up" outcome — unlike decompose where an empty plan is an
-  error; more than 2 questions raises `FollowUpError`). `ManagerLLM` gained
-  `inspect(request, evidence)`; `ManagerLLMClient` traces it as
-  `inspect_follow_ups` and uses the smaller answer token cap (the decision
-  is a few lines, not a generation budget). `EvidenceRecord` gained
-  `is_follow_up`; `format_evidence` labels follow-ups distinctly so the
-  synthesis prompt tells the rounds apart. Graph: new `inspect` and
-  `run_follow_ups` nodes conditional-edge between the sub-analyses and
-  synthesis; retry routing is now explicit via a recorded `retry_stage`
-  (the shared attempt budget still spans all retryable stages).
-  Failure policy: transient `LLMError` on inspect retries bounded (shared
-  budget); on budget exhaustion, or unusable output (`FollowUpError`), the
-  stage *degrades* to no follow-up (recorded in `inspect_error`, never a
-  caller-facing error) and proceeds to synthesis — the inspect stage is
-  optional by intent and must never fail a run that already holds grounded
-  evidence; the report stays fully achievable from the sub-analyses.
-  A failing follow-up is recorded in `follow_up_errors` and the round
-  continues. `ManagerRunResult` and the `--out` artifacts and CLI now
-  surface `follow_up_questions`/`follow_up_errors`/`follow_up_rounds`/
-  `inspect_error`. Tests: `tests/test_manager_inspect.py` (31 tests:
-  parser, LLM capability, evidence labeling, graph integration incl. retry/
-  degrade/budget-sharing, run_manager e2e, artifacts, CLI) + updated
-  `test_manager_components.py` status set; all manager modules at 100%
-  line + branch (only the two subprocess-executed `__main__` guards, the
-  documented pattern).
-  Subsequent hardening (groundedness false positive from the first manual
-  run, M7.5): the groundedness tolerance was calibrated for prose. The M6
-  1e-6 rule belongs to result-set comparison; a report written by a small
-  local model rounds regardless of the "no rounding" instruction
-  ("about 250,000" for 249,485.85), so 1e-6 rejected every rounded claim
-  and hid the real signal. Matching is now 0.5% relative OR a ±10 absolute
-  floor, plus a same-sign guard so the wide floor cannot turn a sign flip
-  ("+3.5" vs "-3.5") into "rounding". Fabrication at magnitude (999.99 vs
-  10.5; 300,000 vs 249,485.85) still fails. Also, a groundedness rejection
-  now keeps the offending report text in `report_attempt` (state,
-  `ManagerRunResult`, `evidence.json`, CLI `--json`): the report itself is
-  never shipped, but the attempt is persisted so a failure is inspectable
-  without Langfuse — a violation message naming a number that appears
-  nowhere in the evidence is not enough to debug alone.
-* M7.6 — evaluation extension: management-level scenarios in the M6 harness,
-  graded structurally (decomposition validity, groundedness, completion).
-
-Success criterion: a high-level management request produces a grounded,
-human-readable report whose every number is traceable to an executed,
-read-only analyst query — measured, not judged only manually (M7.6).
-
----
+* M7.1 — groundwork: `ManagerState`, `EvidenceRecord`, decompose call +
+  deterministic validation (non-empty, deduped, ≤4 sub-questions; table
+  names as the only schema hint).
+* M7.2 — orchestration graph: sequential sub-analyses; a failing
+  sub-analysis is recorded and the run continues; only all-failing fails
+  the manager; transient `LLMError` retries are bounded.
+* M7.3 — synthesis: grounded report + deterministic groundedness gate
+  outside the LLM path; a violation fails the run and never ships a
+  fabricated report. Tolerance calibrated to 0.5% relative OR a ±10 absolute
+  floor with a same-sign guard (the M6 1e-6 rule rejected legitimate
+  rounding by small models and hid the real signal); the rejected report
+  text is kept in `report_attempt` so failures are inspectable without
+  Langfuse.
+* M7.4 — surface + observability: `run_manager()` + CLI with optional
+  `--out` (`report.md`/`evidence.json`); one shared capabilities instance
+  and one `ManagerLLMClient` for manager calls + analyst sub-runs; nested
+  Langfuse traces (manager run → analyst sub-runs → nodes).
+* M7.5 — inspect node: the model may request at most one follow-up round
+  (≤2 queries), deterministically parsed; on budget exhaustion or unusable
+  output the stage degrades to no follow-up and never fails a run that
+  already holds grounded evidence; follow-up evidence feeds the groundedness
+  check.
+* M7.6 — management-level evaluation in the M6 harness: 6 scenarios in
+  `data/evaluation/manager_v1.yaml` graded structurally (decomposition
+  validity, follow-up budget, groundedness, completion), with real MCP
+  call-count accounting via a `CountingCapabilities` at the composition
+  root. Measured 2026-11-16 on `opencode`/`deepseek-v4.1-flash`: 6/6
+  scenarios structurally pass; 132 MCP calls over 33 analyst runs = 4.00
+  calls/run; mean latency 366.9 s per scenario.
 
 ## M8 — Demonstrable surface + parallel manager
 
-Status: complete (2026-11-17). Spec:
-`docs/specs/2026-11-17-m8-parallel-manager-and-web-surface.md`; the work was
-split into nine tickets in `docs/specs/tickets/`.
+Spec: `docs/specs/2026-11-17-m8-parallel-manager-and-web-surface.md` (work
+split into nine tickets). Delivered: bounded parallel sub-analyses and the
+follow-up round under `MANAGER_MAX_PARALLELISM` (default 4) with per-run MCP
+call counting replacing snapshot/delta attribution; an additive progress
+event vocabulary (`app/progress.py`, fail-open, no-sink path free); the
+loopback web surface (`app/web/`): one page, `POST /api/run` streaming SSE
+progress and a final payload with evidence records, elapsed time and real
+call counts, analyst + manager modes, a `WEB_MAX_CONCURRENT_RUNS` queue with
+an explicit `queued` frame, optional `WEB_TOKEN`; MCP server concurrency
+readiness (`DB_POOL_MAX_SIZE`, metadata embedding off the event loop behind
+a cancellation-safe thread guard). Two adversarial review rounds folded in.
 
-Goal: make the finished M1–M7 system demonstrable to someone who is not its
-author — a browser surface that streams the manager's pipeline and ends with a
-grounded report, and a pipeline fast enough to watch.
-
-Delivered:
-
-* **Bounded parallel sub-analyses** (and the follow-up round) under
-  `MANAGER_MAX_PARALLELISM` (default 4), evidence indexed by sub-question
-  regardless of completion order, a crashing run settling its siblings before
-  propagating, and per-run MCP call counting replacing snapshot/delta (D2 of the
-  spec) — the old attribution would have double-counted under fan-out.
-* **Progress events** (`app/progress.py`): one additive vocabulary for analyst
-  and manager stages, child emitters sharing a run's single sequence, fail-open
-  like tracing, and a no-sink path that costs nothing.
-* **Loopback web surface** (`app/web/`): one page, one `POST /api/run`
-  streaming SSE progress and a final payload carrying the evidence records,
-  elapsed time and real call counts; analyst and manager modes; a
-  `WEB_MAX_CONCURRENT_RUNS` queue with an explicit `queued` frame; optional
-  `WEB_TOKEN`. `python -m app.web --check` is the CI-friendly smoke test.
-* **MCP server concurrency readiness**: `DB_POOL_MAX_SIZE` (default 10) and
-  metadata embedding moved off the event loop behind a thread-held guard, which
-  also survives cancellation (an asyncio lock released it while ONNX was still
-  running — found by review round 1, fixed with a test that reproduces the race).
-* **Two adversarial review rounds** folded in: the cancellation race and
-  degraded retrieval reported as healthy (round 1); one-graph-per-run pinned in
-  D10, uniform degraded-inspect events, `sink`+`emitter` rejected, dead
-  `CountingCapabilities.delta` removed (round 2). The spec was amended where the
-  review was right about the contract rather than the code (R5/R6 payload split,
-  R10's enforceable half).
-
-Measured (2026-11-17, `opencode`/`deepseek-v4.1-flash` — the same provider and
-model as the M7.6 baseline):
-
-| Metric | M7.6 baseline | M8 |
-|---|---|---|
-| manager scenarios structurally passing | 6/6 | **6/6** |
-| mean latency per management scenario | 366.9 s | **355.7 s** (median 359.8, min 194.1, max 540.1) |
-| MCP calls, whole benchmark | 132 over 33 analyst runs (4.00/run) | **145 over 36 analyst runs** |
-| analyst benchmark | not recorded pre-M8 | **22/30 (73.3%)**, avg 10.9 s, 120 calls, 0 retries |
-
-Overlap is real and was measured directly rather than inferred: in a timestamped
-run, four sub-analyses started within 0.1 s and took 15/33/67/86 s, so the
-sub-analysis stage cost ~86 s instead of ~201 s serial (~2.3x). The end-to-end
-gain is small (~3% mean) because it is bounded by the slowest analyst in the
-wave and because the manager's inspect/synthesis stages stay serial. That is the
-honest result: parallelism is implemented and correct, but on this provider it
-is not what makes the demo usable — the live pipeline view and the analyst mode
-are. A single-process local model server gains nothing from the fan-out.
-
-Commands (from `analytics-agent/`, with the MCP server running):
-
-```bash
-uv run python scripts/run_evaluation.py --out /tmp/m8-eval-analyst
-uv run python scripts/run_manager_evaluation.py --out /tmp/m8-eval-manager
-```
-
+Measured (2026-11-17, `opencode`/`deepseek-v4.1-flash`): manager 6/6
+scenarios; mean latency 355.7 s (median 359.8) vs 366.9 s baseline; MCP calls
+145 over 36 analyst runs. Parallel overlap is real and directly measured —
+four sub-analyses started within 0.1 s (15/33/67/86 s), the stage cost ~86 s
+instead of ~201 s serial (~2.3x) — but the end-to-end gain is modest (~3%)
+because the wave is bounded by its slowest member and inspect/synthesis stay
+serial. The analyst benchmark was first recorded at 22/30. Live
+hosted-model validation with `LLM_REASONING_EFFORT=high` and the token caps
+raised to 32768/16384 then closed the manual steps M4/M6/M7 left open:
+analyst benchmark 24/30 at the original caps and 23/30 after the cap fix
+(0 truncation failures — the old 512-token answer cap had killed two hard
+cases), 0 retries, ~10–11 s/case, all failures genuine result-set
+mismatches; manager benchmark 6/6, avg 398 s/scenario, grounded reports
+with bounded follow-ups. Langfuse export remains unverified (keys unset,
+tracer fail-open).
 ---
 
 # 14. Architectural Principles
@@ -1017,7 +558,8 @@ The following principles should guide implementation:
 4. Keep MCP as the database capability boundary.
 5. Keep pgvector focused on metadata retrieval.
 6. Keep LangGraph responsible for agent state and orchestration.
-7. Keep LangSmith responsible for observability and evaluation support.
+7. Keep Langfuse responsible for observability; evaluation runs through the
+   deterministic harness.
 8. Keep SQL execution read-only.
 9. Ground analytical conclusions in database evidence.
 10. Make the entire project reproducible.
@@ -1069,6 +611,12 @@ metadata, generated SQL and Olist query results — are sent to Langfuse's SaaS.
 This is accepted for development; if that ever becomes unacceptable, the same
 tracer points at a self-hosted Langfuse instance by changing `LANGFUSE_HOST` —
 no code change needed.
+### D006 — Agent Database Access
+
+Decision: Database access occurs through MCP.
+
+Reason: MCP provides a clear capability and security boundary between the agent and PostgreSQL.
+
 
 ### D007 — Agent LLM
 
@@ -1103,12 +651,6 @@ Decision: no agent-as-MCP tool in M4; expose the agent via CLI + ``run()`` only.
 
 Reason: keep the MCP server tool-only; converting the agent into an MCP tool is a
 more autonomous capability best placed in M7.
-
-### D006 — Agent Database Access
-
-Decision: Database access occurs through MCP.
-
-Reason: MCP provides a clear capability and security boundary between the agent and PostgreSQL.
 
 ### D009 — Autonomous Analytics Manager (M7)
 
@@ -1161,8 +703,6 @@ These should be resolved during implementation rather than prematurely.
 * Which MCP capabilities are actually required beyond the existing three?
 * How should SQL validation be divided between the MCP safety layer and agent workflow?
 * How should query results be represented in LangGraph state?
-* Which LangSmith evaluation mechanisms provide the most useful signal?
-* How should the local Gemma model be prompted for reliable SQL generation?
 
 ---
 
@@ -1221,72 +761,50 @@ manager evaluation coverage, prompt tuning, a run-history store for the web
 surface, and token/dollar accounting (neither exists today — the surface shows
 elapsed time and MCP calls only). No new milestone should be implemented without
 an explicit request.
+# 18. Portfolio Objective — FDE Roadmap
 
-# 18. M1 Status & Decisions
+The project has a second, explicit purpose: serve as hiring evidence for
+Forward Deployed Engineer (FDE) roles in Europe within 6–12 months. The full
+roadmap — researched European job-market requirements, six transformation
+paths, sequencing, and a ground alignment task — lives in
+`docs/fde-portfolio-roadmap.md`, which is the source of truth for the
+portfolio objective.
 
-**Status: complete.**
+Grilling (2026-12-03): the roadmap scope is locked (25-question session), all
+six paths are kept, and the ground alignment task has been executed — the
+LangSmith/Gemma drift in this file was reconciled (§3, §10, §11, §14), the
+milestone logs compressed, and the security inventory + provider facts
+recorded in `docs/fde-portfolio-roadmap.md` §5.
 
-Implemented:
+Locked per-path scope:
 
-* Olist source CSVs stored at `data/olist/` (9 files).
-* `db/init/01_schema.sql` — realistic relational schema: `customers`, `sellers`, `products`,
-  `product_category_translation`, `orders`, `order_items`, `order_payments`, `order_reviews`,
-  `geolocation`.
-* Proper PKs (incl. composite keys for `order_items`, `order_payments`, `order_reviews`), FKs,
-  data types, and CHECK constraints.
-* Justified indexes on FK-lookup and common analytics access paths.
-* `db/init/02_load.sql` — deterministic server-side `COPY` from the mounted CSVs.
-* `docker-compose.yml` mounts `./data/olist:/olist-data:ro` so init scripts can load the data.
-* `tests/test_olist_database.py` — static schema/CSV tests (no live DB) plus DB integration tests
-  that skip when Postgres is unreachable.
+* Path 1 — simulated customer deployment framing; Path 2 — public eval story
+  (dated committed benchmark reports with a reproduction command; CI runs the
+  deterministic suite only; minimal GitHub Actions: `ruff check` +
+  `uv run pytest`, DB integration tests self-skip).
+* Path 3 — pragmatic hardening: structured audit logging + app container +
+  Terraform/LocalStack deployment; static token documented as the upgrade
+  path to OIDC; full OIDC explicitly out of scope. LocalStack only for now —
+  no live deployment until applications go out.
+* Path 4 — arbitrary-CSV auto-onboarding reachable from both a one-command
+  `onboard` CLI and an upload view in the React SPA; single active
+  onboarded-dataset slot (Olist stays the built-in default); ingestion is a
+  separate validated write path that never executes user SQL (the
+  SELECT-only safety layer and its tests remain untouched); validated
+  against one curated EU-flavored second dataset committed as a fixture.
+* Path 5 — Vite + React + TypeScript SPA replacing the static HTML page,
+  consuming the existing `/api/run` SSE contract, built assets served from
+  the same FastAPI app (single container).
+* Path 6 — the junior-adjacent-role strategy (Deployment Strategist /
+  Solutions Engineer / Frontier Academy) is dropped entirely; public
+  write-up (fictional Olist brief + one fully anonymized real production
+  write-up) + direct mid-level FDE applications to the researched employers.
 
-Decisions made during M1:
+Sequencing: 1+2 → 5+3 → 4 → 6 ongoing. Positioning decisions: direct
+mid-level applications, remote-first English (+ French acceptable), Mistral
+Paris prime target; ~12 h/week; public GitHub mirror + case-study blog after
+a secrets audit. A `mistral` provider following the existing provider
+pattern is part of the locked work list.
 
-* **File role separation** (`data/` vs `db/init/` vs `app/`) as requested: `data/olist` holds source
-  CSVs; `db/init` holds schema + load SQL; load uses server-side `COPY`.
-* **geolocation has no natural key** (many coordinates share a zip prefix) — kept as a dimensional
-  lookup table indexed on zip prefix only.
-* **Missing translation entries handled explicitly**: two product categories present in
-  `olist_products_dataset.csv` are absent from the translation file; they are added as a documented
-  `INSERT` in `02_load.sql` rather than modifying the source data or dropping the FK.
-* **Timestamp/zip types**: zip codes stored as `TEXT` (preserve leading zeros); money as `NUMERIC(10,2)`;
-  timestamps as `TIMESTAMP` (dataset has no timezone carrier).
-
-Verified:
-
-* Fresh `docker compose down -v && up -d postgres` initializes all 9 tables with correct row counts
-  matching every source CSV (incl. handling of embedded newlines in `order_reviews`).
-* All foreign keys have zero orphan rows.
-* Read-only role denies writes; `SELECT` works.
-* Analytical join query across `order_items`/`products`/`product_category_translation` returns
-  sensible revenue-by-category results.
-* MCP server starts, `/live` and `/ready` return healthy, list/describe/query work against Olist
-  data, and the read-only SQL safety layer still rejects writes.
-* `uv run pytest` → 25 passed (16 original + 9 new); `ruff check tests/` clean.
-
-Subsequent hardening (review findings):
-
-* DB integration tests now retry the connection before skipping (Postgres temp-
-  server restart window on fresh init), assert `InsufficientPrivilegeError` for the
-  read-only write-denial test, and `02_load.sql` runs `ANALYZE` so fresh databases
-  have planner statistics immediately.
-
-Tool rename (user-requested, M2-aligned):
-
-* MCP tools renamed to generic discovery names: `list_factory_tables` → `list_tables`,
-  `describe_factory_table` → `describe_table`, `query_factory_data` → `query`; the
-  data-source label is now `olist-postgres` and the MCP server name is `mcp-analytics-demo`.
-  Module files renamed to match. The database and roles were also renamed to match
-  the dataset: db `factory` → `olist`, roles `factory_admin`/`factory_readonly` →
-  `olist_admin`/`olist_readonly`, volume `factory-postgres` → `olist-postgres`.
-  `DATABASE_URL` and `.env`/`.env.example` updated accordingly.
-* `query` surfaces real SQL execution errors (missing column/table) instead of
-  masking them as an unavailable database, while genuine infrastructure failures
-  still return the generic message. An agent can now self-correct on SQL errors.
-* SQL safety layer accepts CTE queries: sqlparse tokenizes a leading `WITH` as
-  `Keyword.CTE` (a keyword subtype), which the exact `ttype` check rejected as
-  "Only SELECT queries are allowed" — legitimate read-only CTEs (e.g. window
-  function / MoM-change queries) were blocked while plain `SELECT`+`CASE`
-  passed. The gate now checks the DML/Keyword/CTE family explicitly and still
-  verifies the actual leading word, so quoted identifiers named `with` remain
-  rejected and multi-statement/mutation guards are unchanged.
+Next: Path 1 + Path 2 in months 1–3, before any React/hardening work. No new
+milestone should be implemented without an explicit request.

@@ -98,7 +98,7 @@ Writes `summary.json`, per-case `results.json`, and `report.md` into `--out`.
 ## 6. Test suite & checks
 
 ```bash
-uv run pytest                          # ~245 tests (unit + live-DB integration)
+uv run pytest                          # 531 tests (unit + live-DB integration)
 ruff check .
 ruff format --check .
 ```
@@ -111,6 +111,8 @@ Everything lives in `analytics-agent/.env` (`.env.example` documents all keys):
   llama.cpp server on `LLM_BASE_URL`). Default is `llamacpp`.
 * `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` — used when
   `LLM_PROVIDER=openrouter`.
+  The `opencode` provider is also available (per PLAN.md decision D007;
+  used for the live validation runs).
 * `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` — optional tracing. When set,
   every agent/manager run is exported to Langfuse (cloud by default); tracing
   is fail-open and never blocks a run.
