@@ -1,0 +1,14 @@
+Status: failed
+Attempts: 1
+Sub-analyses: 6
+MCP calls: 29 (query 11, get_relationships 6, list_tables 6, search_metadata 6)
+  - What are the top 10 largest orders by total value in the last year, and how do they compare to the average order value during the same period?
+  - Which product categories have shown the highest percentage increase in sales volume over the last quarter compared to the previous quarter?
+  - What are the top 5 sellers with the most significant increase in the number of orders in the last month compared to the previous month?
+  - Are there any unusual spikes in revenue on specific days or weeks in the last year that deviate significantly from the average daily revenue?
+Follow-ups: 2
+  - What are the reasons for the absence of recorded revenues in the last year?
+  - Can we investigate if there are any issues with the data collection or reporting processes that might explain the lack of revenue data?
+Error: Report number 5.0 does not appear in any evidence result set or task context (groundedness violation).
+
+(no report produced)

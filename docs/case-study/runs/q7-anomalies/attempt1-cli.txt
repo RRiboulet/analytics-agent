@@ -1,0 +1,14 @@
+Status: failed
+Attempts: 1
+Sub-analyses: 6
+MCP calls: 29 (query 11, get_relationships 6, list_tables 6, search_metadata 6)
+  - What are the top 10 largest orders by total value in the orders table, and how do they compare to the average order value?
+  - Which product categories have experienced the highest percentage increase in sales volume over the last quarter compared to the previous quarter?
+  - Which sellers have had a sudden spike in the number of orders in the last month compared to the average number of orders in the previous months?
+  - What is the distribution of revenue across different months, and are there any months with revenue significantly higher or lower than the average monthly revenue?
+Follow-ups: 2
+  - What are the specific reasons for the significant revenue spikes in March 2018, April 2018, May 2018, and August 2018?
+  - What factors contributed to the unusually low revenues in September 2016 and November 2018?
+Error: Report number 10.0 does not appear in any evidence result set or task context (groundedness violation).
+
+(no report produced)

@@ -1,0 +1,14 @@
+Status: failed
+Attempts: 1
+Sub-analyses: 6
+MCP calls: 28 (query 10, get_relationships 6, list_tables 6, search_metadata 6)
+  - What is the trend in average delivery time per month over the last year?
+  - What percentage of orders were delivered late each month over the last year?
+  - What is the average customer review score for orders that were delivered on time compared to those that were delivered late?
+  - How does the average delivery time correlate with customer review scores for the last year?
+Follow-ups: 2
+  - What is the total number of orders processed in the last year?
+  - What is the reason for the absence of order data in the last year?
+Error: Report number 4.16 does not appear in any evidence result set or task context (groundedness violation).
+
+(no report produced)
