@@ -1,15 +1,15 @@
 # Analytics MCP Server & Agent
 
-This repository is a shipped analytics deployment for a customer. The customer is Tucano Comércio S.A., a fictional Brazilian marketplace operator — the engagement is simulated, the system and the measurements behind it are real. Their Head of Marketplace Operations sent a deliberately vague, messy analytics memo (the [customer brief](../docs/customer-brief.md)) with no table names, no schema hints and no agreed definitions of "revenue", "late" or "quiet decliner". What answers it is an autonomous analytics agent over the customer's PostgreSQL database: it discovers the schema semantically, generates read-only SQL, and answers only from executed query results — all database access behind a SELECT-only MCP safety boundary, so the agent can query the customer's data but can never mutate it.
+This repository is a shipped analytics deployment for a customer. The customer is Tucano Comércio S.A., a fictional Brazilian marketplace operator: the engagement is simulated, the system and the measurements behind it are real. Their Head of Marketplace Operations sent a deliberately vague, messy analytics memo (the [customer brief](../docs/customer-brief.md)) with no table names, no schema hints and no agreed definitions of "revenue", "late" or "quiet decliner". What answers it is an autonomous analytics agent over the customer's PostgreSQL database: it discovers the schema semantically, generates read-only SQL, and answers only from executed query results, with all database access behind a SELECT-only MCP safety boundary, so the agent can query the customer's data but can never mutate it.
 
-The full deployment story — what was asked, what was built, what the runs measured, and the failures recorded honestly along the way — is the [case study](../docs/case-study.md). A [5-minute demo script](../docs/demo-script.md) walks the same path with the exact commands.
+The [case study](../docs/case-study.md) tells the full deployment story: what was asked, what was built, what the runs measured, and the failures recorded honestly along the way. A [5-minute demo script](../docs/demo-script.md) walks the same path with the exact commands.
 
 ## Deployment artifacts
 
-- [Customer brief](../docs/customer-brief.md) — the fictional customer's vague memo, in their voice.
-- [Case study](../docs/case-study.md) — the brief, the shipped system, the measured results, and the recorded run artifacts under [`docs/case-study/runs/`](../docs/case-study/runs/).
-- [Demo script](../docs/demo-script.md) — the 5-minute walkthrough with exact commands.
-- [FDE portfolio roadmap](../docs/fde-portfolio-roadmap.md) — where this deployment sits and what comes next.
+- [Customer brief](../docs/customer-brief.md): the fictional customer's vague memo, in their voice.
+- [Case study](../docs/case-study.md): the brief, the shipped system, the measured results, and the recorded run artifacts under [`docs/case-study/runs/`](../docs/case-study/runs/).
+- [Demo script](../docs/demo-script.md): the 5-minute walkthrough with exact commands.
+- [FDE portfolio roadmap](../docs/fde-portfolio-roadmap.md): where this deployment sits and what comes next.
 
 ## The system
 

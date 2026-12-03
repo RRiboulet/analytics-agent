@@ -1,4 +1,4 @@
-# Q1 — "Where is the money?" (categories driving revenue, and is that changing?)
+# Q1: "Where is the money?" (categories driving revenue, and is that changing?)
 
 Brief quote: *"Which product categories actually drive our revenue, and is that
 changing? Caio thinks a couple of the 'exciting' categories are small potatoes
@@ -8,7 +8,7 @@ and the boring ones pay the bills."*
 **Provider/env:** `LLM_PROVIDER=openrouter` (hosted, key from environment),
 Olist database up, MCP server on localhost:8000.
 
-## Run 1 — top categories by revenue: ANSWERED
+## Run 1: top categories by revenue: ANSWERED
 
 Invocation:
 
@@ -37,10 +37,10 @@ Answer (verbatim):
 > 10. **ferramentas_jardim**: $485,256.46
 
 Caio's hypothesis is half-right at the top: the top two categories are
-health/beauty and watches/gifts — not the "boring" housewares — but the drop
+health/beauty and watches/gifts (not the "boring" housewares), but the drop
 from #1 to #10 is gradual, no single category dominates.
 
-## Run 2 — revenue by year: ANSWERED
+## Run 2: revenue by year: ANSWERED
 
 Invocation:
 
@@ -64,10 +64,10 @@ Answer (verbatim):
 ## Failed attempts (recorded honestly)
 
 1. *"Which product categories generated the most revenue? Show the top
-   categories by total revenue."* — **failed** after 5 attempts: the agent
+   categories by total revenue."* **failed** after 5 attempts: the agent
    hallucinated columns `oi.unit_price` and `oi.quantity`, which do not exist
    in this schema.
-2. *"How has total order revenue changed over time? Show revenue by year."* —
+2. *"How has total order revenue changed over time? Show revenue by year."*
    **failed** after 5 attempts: the agent hallucinated a
    `purchase_timestamp` column on `orders`.
 
@@ -76,5 +76,5 @@ Answer (verbatim):
 Both halves of Q1 were answered by focused analyst runs (top categories +
 yearly trend). The category-mix *shift over time* within the answer is a
 coarser read than a per-category-per-year breakdown, but the headline
-question — where the money comes from and whether it is growing — is answered
+question (where the money comes from and whether it is growing) is answered
 with grounded numbers.

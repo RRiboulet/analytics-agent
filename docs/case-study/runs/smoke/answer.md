@@ -1,4 +1,4 @@
-# Smoke test — provider & database liveness
+# Smoke test: provider & database liveness
 
 Run before recording the brief answers, to verify a live LLM provider and a
 reachable database:

@@ -1,9 +1,9 @@
-# Q2 — delivery speed trend, and late deliveries vs review scores
+# Q2: delivery speed trend, and late deliveries vs review scores
 
 Brief quote: *"Are we getting slower at delivering? And when we are late, does
 it actually show up in customer scores?"*
 
-**Entrypoint:** manager CLI (`uv run python -m app.manager --out …`) — chosen
+**Entrypoint:** manager CLI (`uv run python -m app.manager --out …`), chosen
 because the question is two-part (trend + causal link) and needs synthesis.
 **Provider/env:** `LLM_PROVIDER=openrouter`, Olist database up, MCP server on
 localhost:8000. `MANAGER_MAX_ATTEMPTS=4` on the retry.
@@ -14,9 +14,9 @@ Run 1 (default settings) and Run 2 (`MANAGER_MAX_ATTEMPTS=4`, rephrased) both
 failed at the synthesis stage with the same class of error. The manager
 decomposed the question correctly, executed 10–11 read-only queries through
 the MCP boundary (28–34 MCP calls total), and produced plausible
-sub-analyses — e.g. *"average delivery time per month over the last year"*,
+sub-analyses (e.g. *"average delivery time per month over the last year"*,
 *"percentage of orders delivered late each month"*, *"average review score for
-orders delivered on time compared to those delivered late"* — but every
+orders delivered on time compared to those delivered late"*), but every
 synthesis attempt emitted a report citing numbers that do not appear in any
 evidence result set, which the groundedness checker (correctly) rejects:
 
@@ -30,7 +30,7 @@ and on the retry:
 
 CLI logs: `attempt1-cli.txt` (run 1); run 2 output recorded in this file.
 The system withheld the report by design rather than shipping an ungrounded
-one — that is the safety mechanism working, but the question got no answer
+one. That is the safety mechanism working, but the question got no answer
 from the manager path.
 
 ## Verdict: failed-and-recorded

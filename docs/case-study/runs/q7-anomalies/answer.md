@@ -1,10 +1,10 @@
-# Q7 — open-ended anomaly hunt
+# Q7: open-ended anomaly hunt
 
 Brief quote: *"Is anything weird going on that we haven't thought to ask
 about? Big orders that look odd, categories or sellers that exploded out of
 nowhere, revenue that doesn't behave like the rest."*
 
-**Entrypoint:** manager CLI (`uv run python -m app.manager --out …`) — the
+**Entrypoint:** manager CLI (`uv run python -m app.manager --out …`): it is the
 most open-ended brief question, needs decomposition and synthesis.
 **Provider/env:** `LLM_PROVIDER=openrouter`, Olist database up, MCP server on
 localhost:8000. `MANAGER_MAX_ATTEMPTS=4` on the retry.
@@ -29,7 +29,7 @@ The follow-up round is revealing: the manager's own follow-up questions were
 *"What are the reasons for the absence of recorded revenues in the last
 year?"* and *"Can we investigate if there are any issues with the data
 collection or reporting processes that might explain the lack of revenue
-data?"* — i.e. it noticed the extract's data-cutoff months (Sep/Oct 2018,
+data?"*, i.e. it noticed the extract's data-cutoff months (Sep/Oct 2018,
 Dec 2016) from the evidence.
 
 CLI logs: `attempt1-cli.txt` (run 1); run 2 output recorded in this file.
