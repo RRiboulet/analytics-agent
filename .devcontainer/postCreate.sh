@@ -3,12 +3,19 @@ set -euo pipefail
 
 REPO=/workspace
 AGENT_DIR=/home/vscode/.pi/agent
+# Vibe's state dir, the private volume docker-compose.yml mounts at
+# ~/.vibe. VIBE_HOME arrives through containerEnv; the fallback keeps a
+# direct `docker compose up` runnable.
+VIBE_DIR="${VIBE_HOME:-/home/vscode/.vibe}"
 
-# The private volume's mount point can arrive root-owned on a first run, and a
-# bind mount can arrive owned by a host uid that does not match vscode. Repair
-# both before anything below writes into them; with `set -e`, a failed write
-# would abort the rest of postCreate (git identity, clipboard, project setup).
-sudo chown -R vscode:vscode /home/vscode/.pi "$REPO"
+# The private volumes' mount points can arrive root-owned on a first run (a
+# named volume copies the image's content, ownership included, only while it
+# is empty - the image creates ~/.vibe root-owned for exactly that first-run
+# copy), and a bind mount can arrive owned by a host uid that does not match
+# vscode. Repair all of them before anything below writes into them; with
+# `set -e`, a failed write would abort the rest of postCreate (git identity,
+# clipboard, project setup).
+sudo chown -R vscode:vscode /home/vscode/.pi "$VIBE_DIR" "$REPO"
 
 # --- zsh + Powerlevel10k ---
 # The common-utils feature creates ~/.zshrc before postCreate runs.
@@ -61,39 +68,58 @@ if [ ! -f "$REVIEW_TRIAGE" ]; then
   fi
 fi
 
-# Copy the local model config for pi, merging providers so a personal provider
-# already in the volume is kept rather than replaced. If the existing file is
-# not mergeable (invalid JSON), leave it alone and say so rather than silently
-# replacing it with the repo's.
-MODELS=/home/vscode/.pi/agent/models.json
-if [ -f "$MODELS" ] && command -v jq >/dev/null 2>&1; then
-  if jq -s '.[0] as $cur | .[1] as $repo | $cur * $repo | .providers = (($cur.providers // {}) * ($repo.providers // {}))' \
-    "$MODELS" /workspace/.devcontainer/pi/models.json > "$MODELS.tmp"; then
-    mv "$MODELS.tmp" "$MODELS"
-  else
-    rm -f "$MODELS.tmp"
-    echo "postCreate: $MODELS is not mergeable; leaving it unchanged" >&2
-  fi
-else
-  cp /workspace/.devcontainer/pi/models.json "$MODELS"
-fi
+# --- shared pi state: credentials and model catalogs -------------------------
+# The host's initializeCommand ran setup-shared-pi-state.sh first: it made
+# ~/.pi/shared-agent-state the single source of truth for auth.json,
+# models-store.json and models.json (seeding the catalog from this repo's
+# .devcontainer/pi/models.json only where the host had no independent claim)
+# and compose bind-mounts that directory at /shared-pi-state. Link this
+# container's private agent dir to it: credentials and catalogs stay shared
+# across projects, sessions, settings, trust and review-triage stay private.
+# A regular file already in the volume is backed up (.pre-shared-*), never
+# silently replaced, and the link flow is idempotent - postCreate runs on
+# every recreate.
+bash "$REPO/.devcontainer/link-shared-pi-state.sh"
 
-# --- pi package from the image (pinned) ---
-# The image clones RRiboulet/my-agent-setup at the tag in
-# .devcontainer/pi-agent-setup.version and labels it. This container only
+# --- version-policy gate ---
+# The checkout carries a policy per subject (<subject>.version: "latest" or an
+# exact pin) and the record of what this image's build installed
+# (<subject>.resolved). An exact policy that no longer matches its record means
+# a pin moved without re-running resolve-agent-versions.sh: the CLIs in the
+# image and the release the checkout records would disagree, so fail here,
+# loudly, instead of seeding from a mixed-release setup. A "latest" policy may
+# differ from its record - the record froze one resolution; the registry has
+# moved on since. A missing or empty file fails the same way. The Dockerfile's
+# install layers already ran the same gate at build time.
+# (assert-agent-version-record.sh; covered offline by
+# assert-agent-version-record.test.sh.)
+for subject in pi-cli mistral-vibe my-agent-setup; do
+  bash "$REPO/.devcontainer/assert-agent-version-record.sh" "$subject" "$REPO/.devcontainer"
+done
+
+# --- pi package from the image (recorded release) ---
+# The image clones RRiboulet/my-agent-setup at the tag recorded in
+# .devcontainer/my-agent-setup.resolved - resolve-agent-versions.sh wrote that
+# record on the host before the build ("latest" tracks the newest stable
+# release tag) and stamped the clone with the same tag. This container only
 # declares that baked copy in its own agent settings; it never fetches the
-# package. A stale image (repo pin bumped, image not rebuilt) fails here rather
+# package. A stale image (record moved, image not rebuilt) fails here rather
 # than silently loading the previous release.
 PI_PACKAGE=/opt/pi-packages/my-agent-setup
 PI_PACKAGE_TAG_FILE="$PI_PACKAGE/.pi-agent-setup-tag"
-EXPECTED_TAG="$(tr -d '[:space:]' < "$REPO/.devcontainer/pi-agent-setup.version")"
+RESOLVED_SETUP="$REPO/.devcontainer/my-agent-setup.resolved"
+if [ ! -f "$RESOLVED_SETUP" ]; then
+  echo "postCreate: missing $RESOLVED_SETUP; rebuild through devc so the initialize step resolves the release" >&2
+  exit 1
+fi
+EXPECTED_TAG="$(tr -d '[:space:]' < "$RESOLVED_SETUP")"
 if [ ! -d "$PI_PACKAGE" ] || [ ! -f "$PI_PACKAGE_TAG_FILE" ]; then
   echo "postCreate: missing baked pi package at $PI_PACKAGE; rebuild the image" >&2
   exit 1
 fi
 ACTUAL_TAG="$(tr -d '[:space:]' < "$PI_PACKAGE_TAG_FILE")"
 if [ "$ACTUAL_TAG" != "$EXPECTED_TAG" ]; then
-  echo "postCreate: image carries $ACTUAL_TAG but this checkout pins $EXPECTED_TAG; rebuild the image (devc rebuild analytics-agent)" >&2
+  echo "postCreate: image carries $ACTUAL_TAG but this checkout resolves $EXPECTED_TAG; rebuild the image (devc rebuild analytics-agent)" >&2
   exit 1
 fi
 
@@ -187,4 +213,25 @@ elif [ -n "$JUDGE_PROVIDER" ] && [ -n "$JUDGE_ID" ] \
   echo "postCreate: the review-triage judge $JUDGE_PROVIDER/$JUDGE_ID is not in the model catalog; supply that provider's key and run 'pi update --models' in this container" >&2
 fi
 
+# --- Mistral Vibe ---
+# This container runs Vibe beside pi, with the same private-volume discipline
+# and one deliberate difference: the Vibe volume never holds credentials. Vibe
+# reads provider keys from the process environment - MISTRAL_API_KEY arrives
+# through devcontainer.json from the devc env file - so there is no auth file
+# to seed, migrate or lose, only config, sessions and trust.
+#
+# The release-only kit, on the "latest" release: upstream retired the
+# installer's --vibe mode and vibe-plugin/ in v3.x, so the baked release at
+# $PI_PACKAGE provides the skills and routing snippet (seed-vibe.sh calls
+# install.sh --user --instructions), and the vibe-plugin, when a release
+# ships one, is detected and linked at seed time instead of pinned by the
+# build layer. The stamp was verified against the checkout's
+# .devcontainer/my-agent-setup.resolved above - one release serves pi and
+# Vibe, so there is no second source and no second stamp. seed-vibe.sh also
+# seeds config.toml and trust idempotently - the volume survives rebuilds, so
+# a re-run must never clobber a choice made in here. A failure here is fatal,
+# not a warning: a container without the skill set is not "partially ready".
+bash "$REPO/.devcontainer/seed-vibe.sh" "$PI_PACKAGE" "$VIBE_DIR"
+
 echo 'Analytics Agent ready: MCP on http://localhost:8000/mcp, Postgres on the compose network as postgres:5432'
+echo "Mistral Vibe ready. State persists in the private analytics-agent-vibe-config volume; credentials arrive only via the environment."

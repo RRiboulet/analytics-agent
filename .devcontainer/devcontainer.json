@@ -12,16 +12,16 @@
                 "tamasfe.even-better-toml",
                 "ms-python.python",
                 "ms-python.debugpy",
-                "charliermarsh.ruff",
+                "charliemarsh.ruff",
                 "esbenp.prettier-vscode",
                 "streetsidesoftware.code-spell-checker"
             ],
             "settings": {
                 "terminal.integrated.defaultProfile.linux": "zsh",
                 "editor.formatOnSave": true,
-                "editor.defaultFormatter": "charliermarsh.ruff",
+                "editor.defaultFormatter": "charliemarsh.ruff",
                 "[python]": {
-                    "editor.defaultFormatter": "charliermarsh.ruff",
+                    "editor.defaultFormatter": "charliemarsh.ruff",
                     "editor.codeActionsOnSave": {
                         "source.organizeImports": "explicit"
                     }
@@ -56,11 +56,23 @@
         "ADMIN_DATABASE_URL": "postgresql://olist_admin:olist_admin@postgres:5432/olist",
         "PI_TRUE_COLOR": "1",
         "COLORTERM": "truecolor",
-        // Credentials arrive per container from the host environment; no
-        // container shares an auth volume. `devc` sources
-        // ~/.config/devc/env before `devcontainer up` when that file exists.
+        // Mistral Vibe runs beside pi in this container. Its state is private
+        // to this project on the analytics-agent-vibe-config volume
+        // (docker-compose.yml) and never holds credentials: Vibe reads
+        // provider keys from the process environment, so MISTRAL_API_KEY
+        // below - not any file - is the only auth there is in here.
+        // VIBE_HOME points the CLI at the volume.
+        "VIBE_HOME": "/home/vscode/.vibe",
+        // Provider keys arrive per container from the host environment; no
+        // container shares a Vibe auth volume — Vibe never stores credentials.
+        // pi's auth.json is the deliberate exception: it is shared host-wide
+        // through ~/.pi/shared-agent-state (initializeCommand's
+        // setup-shared-pi-state.sh; see docker-compose.yml's /shared-pi-state
+        // mount). `devc` sources ~/.config/devc/env before `devcontainer up`
+        // when that file exists.
         "OPENCODE_API_KEY": "${localEnv:OPENCODE_API_KEY}",
         "OPENROUTER_API_KEY": "${localEnv:OPENROUTER_API_KEY}",
+        "MISTRAL_API_KEY": "${localEnv:MISTRAL_API_KEY}",
         "BRAVE_API_KEY": "${localEnv:BRAVE_API_KEY}",
         "TYPESAFE_API_KEY": "${localEnv:TYPESAFE_API_KEY}",
         "GH_TOKEN": "${localEnv:GH_TOKEN}"
@@ -78,5 +90,18 @@
         }
     },
     "overrideCommand": false,
-    "initializeCommand": "echo \"Python + uv + pi coding agent + analytics agent (Postgres via docker) ready!\""
+    // Two host steps run before the build, in this order. First the shared
+    // pi state: setup-shared-pi-state.sh makes ~/.pi/shared-agent-state the
+    // single source of truth for auth.json, models-store.json and models.json
+    // (seeding the catalog from this repo's .devcontainer/pi/models.json only
+    // where the host had no independent claim), with private permissions, so
+    // Docker can bind-mount it at /shared-pi-state (docker-compose.yml) and
+    // the container links its agent dir to it (postCreate.sh). Second the
+    // resolver: it reads the .devcontainer/<subject>.version files ("latest"
+    // or an exact pin), queries the recorded registries, and writes the
+    // .devcontainer/<subject>.resolved records the Dockerfile copies and
+    // installs (the vendored kit's resolve-agent-versions.sh; spec R3 -
+    // latest for both CLIs, resolved at build time and recorded). The records
+    // are gitignored build state: they record what THIS build resolved.
+    "initializeCommand": "bash .devcontainer/setup-shared-pi-state.sh && bash .devcontainer/resolve-agent-versions.sh"
 }

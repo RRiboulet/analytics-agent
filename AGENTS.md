@@ -2,7 +2,7 @@
 
 ## Development Environment
 
-This project is developed inside a **VSCode DevContainer** purpose-built for the **pi coding agent**.
+This project is developed inside a **VSCode DevContainer** purpose-built for the **pi and Mistral Vibe coding agents**.
 
 Do **not** perform development work on the local host. All development commands, tests, dependency management, database operations, and application execution must happen inside the DevContainer.
 
@@ -19,6 +19,7 @@ The container provides:
 * `uv` for Python dependency management
 * Node.js LTS
 * the `pi` coding agent
+* the Mistral Vibe CLI (`vibe`)
 * git
 * ruff
 * pytest
@@ -32,17 +33,52 @@ which remain correct for a host run. On container startup the project environmen
 is prepared and the server waits for PostgreSQL's TCP listener.
 
 The pi extensions and skills are not vendored here. The image bakes
-[RRiboulet/my-agent-setup](https://github.com/RRiboulet/my-agent-setup) at the tag
-in `.devcontainer/pi-agent-setup.version` under `/opt/pi-packages/my-agent-setup`,
-and `postCreate.sh` declares that baked path in the container's own agent
-settings. No other container shares the volume, the package, or any credential
-with this one.
+[RRiboulet/my-agent-setup](https://github.com/RRiboulet/my-agent-setup) at the
+release recorded in `.devcontainer/my-agent-setup.resolved` under
+`/opt/pi-packages/my-agent-setup`, and `postCreate.sh` declares that baked path in
+the container's own agent settings. No other container shares this project's
+private state — its `pi-config` volume or its Vibe state — with this one. The
+deliberate exception is pi's auth and model-catalog state, shared host-wide
+through `~/.pi/shared-agent-state` (below); Vibe holds no credentials at all,
+only environment-provided keys.
 
-To bump the package: change `.devcontainer/pi-agent-setup.version`, change the
-`ARG PI_AGENT_SETUP_TAG=` line in the Dockerfile to the same tag, run
-`sh .devcontainer/check-pi-agent-setup.sh`, then `devc rebuild analytics-agent`.
-The build and `postCreate` both fail if the two disagree, and `postCreate`
-also fails if the running image carries a different tag than the checkout pins.
+The agent versions are resolved at build time and recorded, not pinned in the
+Dockerfile: devcontainer.json's `initializeCommand`
+(`.devcontainer/resolve-agent-versions.sh`, the vendored agent kit) reads the
+`.devcontainer/<subject>.version` files before the build and writes the ignored
+`.devcontainer/<subject>.resolved` records the Dockerfile copies and installs —
+`pi-cli` from npm, `mistral-vibe` from PyPI, and `my-agent-setup` from the newest
+stable release tag. The policy is `latest`, so a normal rebuild picks up a new
+release without `--no-cache`; `postCreate.sh` verifies the baked package's tag
+against the record. To pin an exact release instead, put it in the `.version`
+file and rebuild. `sh .devcontainer/check-agent-versions.sh` is the offline gate
+that the version files, Dockerfile and `postCreate.sh` agree.
+
+Mistral Vibe runs beside pi the same way. Its CLI installs from the recorded
+PyPI resolution, and its state — config, sessions, trust — is private to this
+project on the `analytics-agent-vibe-config` volume mounted at `~/.vibe`
+(`VIBE_HOME`). The kit stays on the latest my-agent-setup release, which no longer ships a
+Vibe-specific plugin or `--vibe` install mode (retired upstream in v3.x);
+one release still serves pi and Vibe: `postCreate.sh` seeds that volume
+idempotently from `$PI_PACKAGE` (`/opt/pi-packages/my-agent-setup`), the
+same baked copy the release-clone layer already verified - via the
+installer's `--user`/`--instructions` surface, plus the `vibe-plugin/`
+plugin linked at seed time only when a release ships one. Vibe never stores credentials: `MISTRAL_API_KEY`
+arrives from the host environment through `containerEnv`, like the pi
+providers' keys.
+
+Credentials and model catalogs are shared, sessions are not. Before the build,
+devcontainer.json's `initializeCommand` first runs
+`.devcontainer/setup-shared-pi-state.sh`, which makes `~/.pi/shared-agent-state`
+on the host the single source of truth for `auth.json`, `models-store.json` and
+`models.json` (seeding the catalog from `.devcontainer/pi/models.json` only
+where the host had no independent claim); compose bind-mounts that directory at
+`/shared-pi-state`, and `postCreate.sh` links the container's agent dir to it
+(`.devcontainer/link-shared-pi-state.sh`, backing up any private copy). The
+shared-state scripts require a Linux host with GNU coreutils (`mv -T`,
+`readlink -f`, `cmp`). pi
+sessions, settings, trust and the review-triage policy stay private to this
+project's `pi-config` volume.
 
 ## Working Directory
 
