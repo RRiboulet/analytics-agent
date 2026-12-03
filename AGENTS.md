@@ -57,11 +57,13 @@ that the version files, Dockerfile and `postCreate.sh` agree.
 Mistral Vibe runs beside pi the same way. Its CLI installs from the recorded
 PyPI resolution, and its state — config, sessions, trust — is private to this
 project on the `analytics-agent-vibe-config` volume mounted at `~/.vibe`
-(`VIBE_HOME`). The baked my-agent-setup release carries the Vibe work (the
-installer's `--vibe` mode and `vibe-plugin/`), so one release serves pi and
-Vibe: `postCreate.sh` seeds that volume idempotently from `$PI_PACKAGE`
-(`/opt/pi-packages/my-agent-setup`), the same baked copy the release-clone
-layer already verified. Vibe never stores credentials: `MISTRAL_API_KEY`
+(`VIBE_HOME`). The kit stays on the latest my-agent-setup release, which no longer ships a
+Vibe-specific plugin or `--vibe` install mode (retired upstream in v3.x);
+one release still serves pi and Vibe: `postCreate.sh` seeds that volume
+idempotently from `$PI_PACKAGE` (`/opt/pi-packages/my-agent-setup`), the
+same baked copy the release-clone layer already verified - via the
+installer's `--user`/`--instructions` surface, plus the `vibe-plugin/`
+plugin linked at seed time only when a release ships one. Vibe never stores credentials: `MISTRAL_API_KEY`
 arrives from the host environment through `containerEnv`, like the pi
 providers' keys.
 

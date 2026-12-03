@@ -1,5 +1,7 @@
-# The image bakes both agent CLIs and the my-agent-setup release (which now
-# carries the Vibe work) at the versions the checkout's version files select.
+# The image bakes both agent CLIs and the my-agent-setup release at the
+# versions the checkout's version files select ("latest" tracks the newest
+# upstream release; the optional Vibe plugin, when a release ships one, is
+# detected at seed time).
 # This is the cheap, offline gate: the kit's wiring (version files, Dockerfile,
 # postCreate, compose, devcontainer.json) must agree, and the vendored sh
 # suites pin the resolver's, the Vibe seeding's and the shared pi state's

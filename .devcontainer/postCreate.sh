@@ -220,16 +220,17 @@ fi
 # through devcontainer.json from the devc env file - so there is no auth file
 # to seed, migrate or lose, only config, sessions and trust.
 #
-# The release-only kit: the baked release at $PI_PACKAGE carries the Vibe work
-# (the installer's --vibe mode and vibe-plugin/, both asserted by the build
-# layer), and its stamp was verified against the checkout's
+# The release-only kit, on the "latest" release: upstream retired the
+# installer's --vibe mode and vibe-plugin/ in v3.x, so the baked release at
+# $PI_PACKAGE provides the skills and routing snippet (seed-vibe.sh calls
+# install.sh --user --instructions), and the vibe-plugin, when a release
+# ships one, is detected and linked at seed time instead of pinned by the
+# build layer. The stamp was verified against the checkout's
 # .devcontainer/my-agent-setup.resolved above - one release serves pi and
-# Vibe, so there is no second source and no second stamp. seed-vibe.sh runs
-# the baked copy's scripts/install.sh --vibe (skills, routing snippet,
-# plugin) and seeds config.toml and trust idempotently - the volume survives
-# rebuilds, so a re-run must never clobber a choice made in here. A failure
-# here is fatal, not a warning: a container without the skill set and plugin
-# is not "partially ready".
+# Vibe, so there is no second source and no second stamp. seed-vibe.sh also
+# seeds config.toml and trust idempotently - the volume survives rebuilds, so
+# a re-run must never clobber a choice made in here. A failure here is fatal,
+# not a warning: a container without the skill set is not "partially ready".
 bash "$REPO/.devcontainer/seed-vibe.sh" "$PI_PACKAGE" "$VIBE_DIR"
 
 echo 'Analytics Agent ready: MCP on http://localhost:8000/mcp, Postgres on the compose network as postgres:5432'

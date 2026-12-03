@@ -59,14 +59,14 @@ RUN version="$(cat /tmp/agent-versions/mistral-vibe/mistral-vibe.resolved)" \
     && vibe --version \
     && test "$(vibe --version)" = "vibe $version"
 
-# The shared pi package (extensions + skills AND the Vibe work: the installer's
-# --vibe mode and vibe-plugin/ ship in the release), baked at the recorded
-# release. my-agent-setup.version ("latest" tracks the newest stable vX.Y.Z
+# The shared pi package (extensions + skills), baked at the recorded release.
+# my-agent-setup.version ("latest" tracks the newest stable vX.Y.Z
 # release tag, an exact tag stays offline) resolves to my-agent-setup.resolved
 # - the tag this layer clones, at a stable real path (no symlink, no per-tag
 # directory): one release per image, so a checkout can address the baked copy
-# without knowing which tag it carries. The layer asserts the release can
-# serve both masters - the pi package and the Vibe seeding source - and
+# without knowing which tag it carries. The layer asserts the clone carries
+# what seeding needs (the installer; the optional Vibe plugin, when a release
+# ships one, is detected at seed time, not pinned here) and
 # stamps the clone (.pi-agent-setup-tag), the record postCreate verifies
 # against the same .resolved file so a stale image (record moved, image not
 # rebuilt) fails there rather than silently loading the previous release. The
@@ -81,9 +81,10 @@ RUN tag="$(cat /tmp/agent-versions/my-agent-setup/my-agent-setup.resolved)" \
     && git clone --depth 1 --branch "$tag" \
          https://github.com/RRiboulet/my-agent-setup.git \
          "/opt/pi-packages/my-agent-setup" \
-    && test -f /opt/pi-packages/my-agent-setup/package.json \
-    && test -f /opt/pi-packages/my-agent-setup/scripts/install.sh \
-    && test -f /opt/pi-packages/my-agent-setup/vibe-plugin/plugin.json \
+    && for path in package.json scripts/install.sh skills instructions/AGENTS.md; do \
+         test -e "/opt/pi-packages/my-agent-setup/$path" \
+           || { echo "my-agent-setup $tag: missing required path: $path" >&2; exit 1; }; \
+       done \
     && printf '%s\n' "$tag" > /opt/pi-packages/my-agent-setup/.pi-agent-setup-tag \
     && rm -rf /tmp/agent-versions/my-agent-setup
 

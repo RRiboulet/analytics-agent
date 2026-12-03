@@ -99,15 +99,20 @@ fi
 
 # The release layer clones the resolved release to a stable real path (no
 # symlink, no per-tag directory) and asserts the clone can seed Vibe: the
-# release carries the installer and the plugin postCreate seeds from.
+# release carries the installer (a loud for-loop over the required paths).
+# The vibe-plugin is optional - upstream dropped it in v3.x and seed-vibe.sh
+# detects it at seed time - so it must NOT appear in the build gate.
 grep -Fq 'git clone --depth 1 --branch "$tag"' "$dockerfile" ||
 	fail "Dockerfile does not clone the recorded release tag"
 grep -Fq '"/opt/pi-packages/my-agent-setup"' "$dockerfile" ||
 	fail "Dockerfile does not bake the release at the stable real path /opt/pi-packages/my-agent-setup"
-grep -Fq 'test -f /opt/pi-packages/my-agent-setup/scripts/install.sh' "$dockerfile" ||
-	fail "Dockerfile does not assert the baked release carries scripts/install.sh"
-grep -Fq 'test -f /opt/pi-packages/my-agent-setup/vibe-plugin/plugin.json' "$dockerfile" ||
-	fail "Dockerfile does not assert the baked release carries vibe-plugin/plugin.json"
+grep -Fq 'for path in package.json scripts/install.sh skills instructions/AGENTS.md; do' "$dockerfile" ||
+	fail "Dockerfile does not assert the baked release carries package.json, scripts/install.sh, skills and instructions/AGENTS.md"
+grep -Fq 'missing required path' "$dockerfile" ||
+	fail "Dockerfile's clone gate does not name a missing required path loudly"
+if grep -Fq 'vibe-plugin/plugin.json' "$dockerfile"; then
+	fail "Dockerfile still pins vibe-plugin/plugin.json, which upstream no longer guarantees"
+fi
 
 # --- the version-policy gate: vendored helper, run by every consumer ----------
 # The canonical kit's third piece: assert-agent-version-record.sh fails a build
