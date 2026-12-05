@@ -10,6 +10,22 @@ AGENT_DIR=/home/vscode/.pi/agent
 # would abort the rest of postCreate (git identity, clipboard, project setup).
 sudo chown -R vscode:vscode /home/vscode/.pi "$REPO"
 
+# --- retired shared-pi-state links ---
+# The shared pi state experiment (removed from the repo long ago) left
+# symlinks in this private volume pointing at /shared-pi-state, which is no
+# longer mounted anywhere. They dangle, so `[ -f ]` below is false and the
+# plain `cp` refuses to write through them ("not writing through dangling
+# symlink"), failing postCreate on a volume created back then. Remove only
+# links that are both dangling and point at the retired location; a live link
+# someone made on purpose is left alone.
+for name in auth.json models-store.json models.json; do
+  file="$AGENT_DIR/$name"
+  if [ -L "$file" ] && [ ! -e "$file" ] \
+    && [ "$(readlink -- "$file" 2>/dev/null || true)" = "/shared-pi-state/$name" ]; then
+    rm -- "$file"
+  fi
+done
+
 # --- zsh + Powerlevel10k ---
 # The common-utils feature creates ~/.zshrc before postCreate runs.
 touch ~/.zshrc
