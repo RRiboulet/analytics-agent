@@ -8,10 +8,11 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
 
 RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
-# Pin the coding agent. The baked my-agent-setup package (below) is built and
-# tested against the 1.5.x line; a floating install could break its extensions
-# on a rebuild. Bump this and .devcontainer/pi-agent-setup.version together.
-ARG PI_AGENT_VERSION=1.5.2
+# Pin the coding agent. The baked my-agent-setup v3.1.0 (below) tracks a
+# "latest" pi-cli policy and was cut against the 1.7.x line; pi 1.8.0 is the
+# current release and the version the running image already pairs with
+# v3.1.0. Bump this and .devcontainer/pi-agent-setup.version together.
+ARG PI_AGENT_VERSION=1.8.0
 RUN npm cache clean --force \
     && npm install -g --no-audit --no-fund "@earendil-works/pi-coding-agent@${PI_AGENT_VERSION}" \
     && pi --version
@@ -23,7 +24,7 @@ RUN npm cache clean --force \
 # copies the image's content only when the volume is empty, so a package baked
 # there would freeze at the first container's copy.
 COPY .devcontainer/pi-agent-setup.version /tmp/pi-agent-setup.version
-ARG PI_AGENT_SETUP_TAG=v1.14.0
+ARG PI_AGENT_SETUP_TAG=v3.1.0
 RUN test "${PI_AGENT_SETUP_TAG}" = "$(tr -d '\r\n' < /tmp/pi-agent-setup.version)" \
     && mkdir -p /opt/pi-packages \
     && git clone --depth 1 --branch "${PI_AGENT_SETUP_TAG}" \
