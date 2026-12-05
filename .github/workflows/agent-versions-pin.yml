@@ -5,9 +5,7 @@
 # R4/D4). This is the cheap, offline check that the resolver, Dockerfile,
 # compose and postCreate agree, that the vendored copies have not drifted from
 # the canonical ones, and that the vendored suites still pass; building the
-# image is `devc rebuild analytics-agent`'s job on the VM. The canonical copy
-# is checked out at the release this checkout pins, so the comparison cannot
-# move under it, and no step here depends on anything but the two checkouts.
+# image is `devc rebuild analytics-agent`'s job on the VM.
 name: agent versions and devcontainer drift
 
 on:
@@ -31,27 +29,17 @@ jobs:
         run: sh .devcontainer/check-agent-versions.sh
 
   drift:
-    name: Check the vendored blocks against the canonical library
+    name: Check vendored kit blocks for drift
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check out this repo
+      - name: Check out
         uses: actions/checkout@v4
 
-      # The canonical library lives in my-agent-setup at the release this
-      # checkout pins (.devcontainer/my-agent-setup.version) — the same
-      # release the image bakes, so the drift comparison is against the kit
-      # version this container actually runs, not whatever upstream is newest.
-      - name: Read the pinned release
-        id: pin
-        run: echo "tag=$(tr -d '[:space:]' < .devcontainer/my-agent-setup.version)" >> "$GITHUB_OUTPUT"
-
-      - name: Check out the canonical library
-        uses: actions/checkout@v4
-        with:
-          repository: RRiboulet/my-agent-setup
-          ref: ${{ steps.pin.outputs.tag }}
-          path: canonical-kit
-
-      - name: Drift check (strict)
-        run: bash canonical-kit/.devcontainer/kit/drift-check.sh --strict "$GITHUB_WORKSPACE"
+      # Enforced, fully offline: kit.canonical.sha256 records the canonical
+      # revision (RRiboulet/my-agent-setup kit library, ticket 03) each vendored
+      # block was adopted from. Any edit to a vendored copy fails this step
+      # naming the file; the manifest is regenerated from the adopted kit
+      # release when the version records are next bumped.
+      - name: Check vendored blocks against the recorded canonical revision
+        run: cd .devcontainer && sha256sum --check --strict kit.canonical.sha256
