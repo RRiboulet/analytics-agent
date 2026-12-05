@@ -68,7 +68,12 @@
     "remoteUser": "vscode",
     "features": {
         "ghcr.io/devcontainers/features/git:1": {},
-        "ghcr.io/devcontainers/features/github-cli:1": {},
+        // Pinned at the sibling version (spec R5/D5): every other repo's
+        // devcontainer builds gh 2.103.2, so a rebuilt analytics container
+        // must not ship a different gh.
+        "ghcr.io/devcontainers/features/github-cli:1": {
+            "version": "2.103.2"
+        },
         "ghcr.io/devcontainers/features/common-utils:2": {
             "installZsh": true,
             "configureZshAsDefaultShell": true,
@@ -78,5 +83,8 @@
         }
     },
     "overrideCommand": false,
-    "initializeCommand": "echo \"Python + uv + pi coding agent + analytics agent (Postgres via docker) ready!\""
+    // Resolves the agent-version records (.devcontainer/*.resolved) the
+    // Dockerfile installs from, before the build. An exact pin resolves
+    // offline; "latest" queries the registry here and only here (spec D2).
+    "initializeCommand": "sh .devcontainer/resolve-agent-versions.sh"
 }
