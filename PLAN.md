@@ -1,4 +1,4 @@
-# Analytics Agent V2 — Project Plan
+# Analytics Agent V2: Project Plan
 
 ## 1. Vision
 Upgrade the current MCP + PostgreSQL demo into a reproducible, portfolio-quality **autonomous analytics system**.
@@ -70,7 +70,7 @@ The target architecture is:
 
 ```text
         provider-agnostic LLM layer
-   (llamacpp / openrouter / opencode — D007)
+   (llamacpp / openrouter / opencode, D007)
                         |
                         v
                   LangGraph Agent
@@ -298,7 +298,7 @@ optional addition, and tracing is fail-open: runs are never gated on telemetry.
 
 Deployment is Langfuse Cloud by default; the self-hosted hatch is a
 `LANGFUSE_HOST` change with no code change. Traces cover complete agent and
-manager runs — LangGraph nodes, LLM calls, metadata retrieval, MCP tool calls,
+manager runs: LangGraph nodes, LLM calls, metadata retrieval, MCP tool calls,
 generated SQL, errors, retries and final answers (M5).
 
 ---
@@ -367,14 +367,14 @@ Database credentials and direct PostgreSQL implementation details should remain 
 
 # 13. Milestones (M0–M8, all complete)
 
-## M0 — Architecture Discovery
+## M0: Architecture Discovery
 
 Inspected the existing V1 implementation and documented the current
 architecture, reusable components, required refactoring, database/MCP
 assumptions, risks and the proposed V2 implementation sequence. No
 implementation changes were made.
 
-## M1 — Realistic Database
+## M1: Realistic Database
 
 Built the reproducible Olist relational dataset: source CSVs in `data/olist/`,
 realistic schema + server-side `COPY` load in `db/init/01_schema.sql` /
@@ -393,11 +393,11 @@ skipping and assert `InsufficientPrivilegeError` for write denial;
 `02_load.sql` runs `ANALYZE` so fresh databases have planner statistics.
 
 Tool rename (user-requested, M2-aligned): MCP tools renamed to generic
-discovery names — `list_factory_tables` → `list_tables`,
-`describe_factory_table` → `describe_table`, `query_factory_data` → `query`;
+discovery names (`list_factory_tables` → `list_tables`,
+`describe_factory_table` → `describe_table`, `query_factory_data` → `query`);
 the database and roles were renamed to match the dataset (db `factory` →
 `olist`, roles `factory_admin`/`factory_readonly` →
-`olist_admin`/`olist_readonly` — the read-only role is `olist_readonly`,
+`olist_admin`/`olist_readonly`; the read-only role is `olist_readonly`,
 created by `db/init/03_readonly_role.sql`; volume `factory-postgres` →
 `olist-postgres`; server name `mcp-analytics-demo`). `query` surfaces real
 SQL execution errors (missing column/table) instead of masking them as an
@@ -407,7 +407,7 @@ queries: the gate checks the DML/Keyword/CTE family explicitly and still
 verifies the actual leading word, so quoted identifiers named `with` remain
 rejected and multi-statement/mutation guards are unchanged.
 
-## M2 — MCP Analytics Capabilities
+## M2: MCP Analytics Capabilities
 
 Added four read-only tools: `get_relationships` (FK graph via
 `pg_constraint`), `get_sample_rows` (bounded; table/column validated against
@@ -418,7 +418,7 @@ tests; new modules at 100% line/branch coverage. Fixed a shared serializer
 gap in `app/middleware.py`: `date`/`datetime`/`time` values now serialize as
 ISO-8601 strings (previously broke `query` for timestamp-bearing results).
 
-## M3 — Metadata + pgvector
+## M3: Metadata + pgvector
 
 Semantic metadata retrieval: Postgres image switched to
 `pgvector/pgvector:pg16`; `db/init/04_metadata.sql` creates `metadata_documents`
@@ -432,7 +432,7 @@ self-contained document per table/column/relationship; fastembed
 9 tables). Live DB: the revenue question retrieves order_items /
 product-category joins in the top hits.
 
-## M4 — First LangGraph Agent
+## M4: First LangGraph Agent
 
 Standalone agent in `app/agent/` consuming the MCP server through the
 read-only boundary (D006): explicit `AgentState`/`AgentStatus`; LangGraph
@@ -447,7 +447,7 @@ Hardening: LLM failures raise a typed `LLMError` and recover exactly like
 SQL errors; defaults tuned to the reference local model
 (`LLM_TIMEOUT_SECONDS=300`, separate `LLM_ANSWER_MAX_TOKENS`).
 
-## M5 — Observability (Langfuse)
+## M5: Observability (Langfuse)
 
 Full-graph traces (D005): `run_config(question)` builds callbacks + tags +
 trace metadata; both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` required
@@ -455,15 +455,15 @@ to enable; tracer setup failure is fail-open. LLM calls run as named nested
 runnables (`generate_sql` / `generate_answer`) so prompt-in/completion-out
 appear under the graph nodes; MCP tool calls captured via langchain-core
 callback propagation; entrypoint flushes after every run, including failed
-ones. Hardening: degraded retrieval is visible — `AgentState.retrieval_errors`
-records `valid=false` tool results; a broken schema discovery
+ones. Hardening: degraded retrieval is visible (`AgentState.retrieval_errors`
+records `valid=false` tool results); a broken schema discovery
 (`list_tables`/`get_relationships`) retries and ends the run as `failed` when
 persistent, while a `search_metadata` failure alone degrades the run to
 schema-only retrieval without failing it. Verified with a spy-callback
 harness; end-to-end export against a live Langfuse server remains a manual
 step (tracer is fail-open and never gates a run).
 
-## M6 — Evaluation
+## M6: Evaluation
 
 Deterministic benchmark harness. Core decision: ground truth = reference SQL
 + its result set, not reference prose; judging is fully deterministic (no LLM
@@ -480,36 +480,36 @@ run; a `CountingCapabilities` wrapper records per-tool call counts;
 flushing after every case. Tests cover dataset validation, comparison
 semantics, runner behavior and report math.
 
-## M7 — Autonomous Analytics Manager
+## M7: Autonomous Analytics Manager
 
-The manager composes analyst runs — it never touches the database itself
+The manager composes analyst runs; it never touches the database itself
 (D009): fixed pipeline decompose → sub-analyses → inspect/follow-up →
 synthesize on top of `app/agent/` (unchanged). Every evidence item is a full
 grounded, read-only, individually traced analyst run.
 
-* M7.1 — groundwork: `ManagerState`, `EvidenceRecord`, decompose call +
+* M7.1 (groundwork): `ManagerState`, `EvidenceRecord`, decompose call +
   deterministic validation (non-empty, deduped, ≤4 sub-questions; table
   names as the only schema hint).
-* M7.2 — orchestration graph: sequential sub-analyses; a failing
+* M7.2 (orchestration graph): sequential sub-analyses; a failing
   sub-analysis is recorded and the run continues; only all-failing fails
   the manager; transient `LLMError` retries are bounded.
-* M7.3 — synthesis: grounded report + deterministic groundedness gate
+* M7.3 (synthesis): grounded report + deterministic groundedness gate
   outside the LLM path; a violation fails the run and never ships a
   fabricated report. Tolerance calibrated to 0.5% relative OR a ±10 absolute
   floor with a same-sign guard (the M6 1e-6 rule rejected legitimate
   rounding by small models and hid the real signal); the rejected report
   text is kept in `report_attempt` so failures are inspectable without
   Langfuse.
-* M7.4 — surface + observability: `run_manager()` + CLI with optional
+* M7.4 (surface + observability): `run_manager()` + CLI with optional
   `--out` (`report.md`/`evidence.json`); one shared capabilities instance
   and one `ManagerLLMClient` for manager calls + analyst sub-runs; nested
   Langfuse traces (manager run → analyst sub-runs → nodes).
-* M7.5 — inspect node: the model may request at most one follow-up round
+* M7.5 (inspect node): the model may request at most one follow-up round
   (≤2 queries), deterministically parsed; on budget exhaustion or unusable
   output the stage degrades to no follow-up and never fails a run that
   already holds grounded evidence; follow-up evidence feeds the groundedness
   check.
-* M7.6 — management-level evaluation in the M6 harness: 6 scenarios in
+* M7.6 (management-level evaluation in the M6 harness): 6 scenarios in
   `data/evaluation/manager_v1.yaml` graded structurally (decomposition
   validity, follow-up budget, groundedness, completion), with real MCP
   call-count accounting via a `CountingCapabilities` at the composition
@@ -517,7 +517,7 @@ grounded, read-only, individually traced analyst run.
   scenarios structurally pass; 132 MCP calls over 33 analyst runs = 4.00
   calls/run; mean latency 366.9 s per scenario.
 
-## M8 — Demonstrable surface + parallel manager
+## M8: Demonstrable surface + parallel manager
 
 Spec: `docs/specs/2026-11-17-m8-parallel-manager-and-web-surface.md` (work
 split into nine tickets). Delivered: bounded parallel sub-analyses and the
@@ -533,15 +533,15 @@ a cancellation-safe thread guard). Two adversarial review rounds folded in.
 
 Measured (2026-11-17, `opencode`/`deepseek-v4.1-flash`): manager 6/6
 scenarios; mean latency 355.7 s (median 359.8) vs 366.9 s baseline; MCP calls
-145 over 36 analyst runs. Parallel overlap is real and directly measured —
+145 over 36 analyst runs. Parallel overlap is real and directly measured:
 four sub-analyses started within 0.1 s (15/33/67/86 s), the stage cost ~86 s
-instead of ~201 s serial (~2.3x) — but the end-to-end gain is modest (~3%)
+instead of ~201 s serial (~2.3x), but the end-to-end gain is modest (~3%)
 because the wave is bounded by its slowest member and inspect/synthesis stay
 serial. The analyst benchmark was first recorded at 22/30. Live
 hosted-model validation with `LLM_REASONING_EFFORT=high` and the token caps
 raised to 32768/16384 then closed the manual steps M4/M6/M7 left open:
 analyst benchmark 24/30 at the original caps and 23/30 after the cap fix
-(0 truncation failures — the old 512-token answer cap had killed two hard
+(0 truncation failures; the old 512-token answer cap had killed two hard
 cases), 0 retries, ~10–11 s/case, all failures genuine result-set
 mismatches; manager benchmark 6/6, avg 398 s/scenario, grounded reports
 with bounded follow-ups. Langfuse export remains unverified (keys unset,
@@ -571,31 +571,31 @@ The following principles should guide implementation:
 
 # 15. Decisions
 
-### D001 — Dataset
+### D001: Dataset
 
 Decision: Use the Olist Brazilian E-Commerce dataset.
 
 Reason: It provides a realistic multi-table relational domain suitable for analytical queries and agent-driven schema discovery.
 
-### D002 — Database
+### D002: Database
 
 Decision: PostgreSQL remains the primary analytical database.
 
 Reason: It is already part of V1 and provides the relational and SQL capabilities required by the project.
 
-### D003 — Vector Store
+### D003: Vector Store
 
 Decision: Use pgvector inside PostgreSQL.
 
 Reason: Metadata can remain close to the database while avoiding an unnecessary second infrastructure dependency.
 
-### D004 — Agent Orchestration
+### D004: Agent Orchestration
 
 Decision: Use LangGraph.
 
 Reason: The analytics workflow requires explicit state, controlled iteration, retries and observable transitions.
 
-### D005 — Observability
+### D005: Observability
 
 Decision: Langfuse as the V2 tracer, in the original LangSmith direction.
 
@@ -606,19 +606,19 @@ LangGraph via a langchain callback. The M4 tracer is fail-open so runs are never
 gated on telemetry.
 
 Current deployment (updated during M5): **Langfuse Cloud** (`https://cloud.langfuse.com`,
-free tier). Consequence: trace payloads — analytical questions, retrieved
-metadata, generated SQL and Olist query results — are sent to Langfuse's SaaS.
+free tier). Consequence: trace payloads (analytical questions, retrieved
+metadata, generated SQL and Olist query results) are sent to Langfuse's SaaS.
 This is accepted for development; if that ever becomes unacceptable, the same
-tracer points at a self-hosted Langfuse instance by changing `LANGFUSE_HOST` —
+tracer points at a self-hosted Langfuse instance by changing `LANGFUSE_HOST`,
 no code change needed.
-### D006 — Agent Database Access
+### D006: Agent Database Access
 
 Decision: Database access occurs through MCP.
 
 Reason: MCP provides a clear capability and security boundary between the agent and PostgreSQL.
 
 
-### D007 — Agent LLM
+### D007: Agent LLM
 
 Decision: local OpenAI-compatible LLM (llama.cpp/Ollama), configured by env.
 
@@ -645,21 +645,21 @@ empty completion raises a typed ``LLMError`` naming the truncation instead of
 returning ``""``. The ``opencode`` model default moved from the upstream-
 deprecated ``kimi-k2.6`` to ``deepseek-v4.1-flash``.
 
-### D008 — Agent Tool Surface (M4)
+### D008: Agent Tool Surface (M4)
 
 Decision: no agent-as-MCP tool in M4; expose the agent via CLI + ``run()`` only.
 
 Reason: keep the MCP server tool-only; converting the agent into an MCP tool is a
 more autonomous capability best placed in M7.
 
-### D009 — Autonomous Analytics Manager (M7)
+### D009: Autonomous Analytics Manager (M7)
 
 Decision: fixed-pipeline manager composed of discrete model calls, on top of
 the M4 analyst agent, with the following locked parameters:
 
 1. **Loop style**: fixed pipeline (decompose → sub-analyses → follow-up →
-   synthesize), extending D007's discrete-call pattern. No tool-calling loop —
-   chosen for determinism and local-model reliability.
+   synthesize), extending D007's discrete-call pattern. No tool-calling loop
+   (chosen for determinism and local-model reliability.
 2. **Budgets** (hard caps in state, not prompt suggestions): ≤4 sub-analyses
    per request; ≤1 follow-up round with ≤2 queries (Stage B).
 3. **Surface**: CLI + `run()` only (matches M4/M6 practice); D008
@@ -676,13 +676,13 @@ with hard budgets bounds latency and failure modes, and grounding the report
 in recorded analyst-run evidence preserves the "never fabricate" property at
 the management level.
 
-**Amendment (M8, 2026-11-17) — parameter 4, the sequential rule.** Sub-analyses
+**Amendment (M8, 2026-11-17): parameter 4, the sequential rule.** Sub-analyses
 (and the single follow-up round) now run as bounded parallel fan-out, capped by
 `MANAGER_MAX_PARALLELISM` (default 4); evidence stays ordered by sub-question,
 and per-run call counting replaced the snapshot/delta attribution that was only
 exact while runs were serial. Reason: the manager is what a visitor watches, and
 the M7.6 assumption ("the model server is the bottleneck; parallelism buys
-nothing") holds only for a single-process local server — on a hosted provider
+nothing") holds only for a single-process local server; on a hosted provider
 the four runs overlap (measured: 4 sub-analyses 15/33/67/86 s, stage ~86 s
 instead of ~201 s serial). The end-to-end gain is modest because the wave is
 bounded by its slowest member and the manager's own stages stay serial; that
@@ -710,7 +710,7 @@ These should be resolved during implementation rather than prematurely.
 
 Current milestone:
 
-**M8 — Demonstrable surface + parallel manager** (complete; see the M8 section
+**M8: Demonstrable surface + parallel manager** (complete; see the M8 section
 above for the design, the measurements and their limits)
 
 Completed:
@@ -726,76 +726,76 @@ Completed:
 * [x] Inspect existing repository
 * [x] Confirm V1 architecture
 * [x] Design Olist database migration
-* [x] **M1 — Reproducible realistic (Olist) database**
-* [x] **M2 — MCP analytics capabilities** — `get_relationships`, `get_sample_rows`, `get_table_statistics`, `get_column_statistics`
-* [x] **M3 — Metadata + pgvector** — metadata docs, embeddings (fastembed), pgvector storage, `search_metadata`, seeding
-* [x] **M4 — First LangGraph agent** — standalone `app/agent/`, read-only MCP boundary, retry recovery, bounded attempts, Langfuse fail-open tracing.
-* [x] **M5 — Observability (Langfuse)** — end-to-end run traces: nodes/state, LLM calls, MCP tool calls, retries, final answer; fail-open, flush-on-exit.
-* [x] **M6 — Evaluation** — 30-case benchmark (`data/evaluation/olist_v1.yaml`), deterministic reference-SQL judging, `app/evaluation/` (dataset/judges/runner/report), `scripts/run_evaluation.py` CLI with JSON + markdown reports.
-* [x] **M7.1 — Manager groundwork** — `app/manager/`: state, evidence records, decompose + validation (≤4 sub-questions).
-* [x] **M7.2 — Manager orchestration** — decompose → sequential sub-analyses → evidence; bounded retry; all-failed fails.
-* [x] **M7.3 — Synthesis** — grounded report + deterministic groundedness check; never ship a fabricated report.
-* [x] **M7.4 — Manager surface + observability** — `run_manager()` + CLI + `--out`, one shared capabilities/LLM client, nested Langfuse traces.
-* [x] **M7.5 — Inspect node** — one bounded follow-up round (≤1 round, ≤2 queries) decided by the model and validated deterministically; degrades (never fails) on budget exhaustion/unusable output; follow-up evidence flows into synthesis grounding.
-* [x] **M7.6 — Management-level evaluation extension** — structural grading (decomposition validity, follow-up budget, groundedness, completion, per-sub-analysis errors) for management scenarios in the M6 harness; `app/evaluation/manager_dataset.py`, `manager_runner.py`, `scripts/run_manager_evaluation.py`, `data/evaluation/manager_v1.yaml` (6 scenarios); tests; committed on `dev`. Cost is measured, not estimated: the benchmark reports real MCP tool calls per case, per scenario and per analyst sub-run (a delegating `CountingCapabilities` installed at the manager composition root, attributed around each analyst run), so a management request's price is visible in `results.json` and `evidence.json`.
-  * **Measured (2026-11-16, `opencode`/`deepseek-v4.1-flash`):** 6/6 scenarios structurally pass; 132 MCP calls over 33 analyst runs = 4.00 calls per run, every scenario exactly 4.00; 0 unattributed calls (per-record sums equal run totals); run-level shape 12 calls (3 runs, no follow-up) to 24 calls (6 runs, both follow-up cap reached); mean latency 366.9s per scenario, whole benchmark ≈ 39 min. The flat 4.00 rate means the analyst's schema discovery is fixed-cost, so a scenario's price tracks its analyst-run count — the follow-up round costs exactly one more analyst run.
-* [x] **M7 Stage A wrap-up** — first live end-to-end manager run against the real LLM (manual); decompose quality and groundedness false positives assessed, then mitigated with stricter extraction + correction retry.
-* [x] **M8 — Demonstrable surface + parallel manager** — nine tickets, spec in `docs/specs/2026-11-17-m8-parallel-manager-and-web-surface.md`:
-  * M8.1 — MCP server concurrency readiness (`DB_POOL_MAX_SIZE`; embedding off the event loop behind a cancellation-safe thread guard).
-  * M8.2 — Analyst progress events (`app/progress.py`, fail-open, no-sink path free).
-  * M8.3 — Parallel sub-analyses (`MANAGER_MAX_PARALLELISM`, default 4) with exact per-run call attribution; the "settle then re-raise" rule keeps a crash clean.
-  * M8.4 — Manager pipeline events on one ordered sequence (child emitters), including degraded-inspect and groundedness verdicts.
-  * M8.5 — Loopback web surface: `POST /api/run` → SSE → final payload with evidence rows, elapsed time and real call counts; `python -m app.web --check`.
-  * M8.6 — Live pipeline rendering (evidence cards with SQL/rows/answer, follow-up round, verdicts, rejected report shown as rejected).
-  * M8.7 — Analyst mode: one question answers inside the same page and stream.
-  * M8.8 — Bounded concurrency with an explicit `queued` frame; slots released on success, failure, raise and disconnect.
-  * M8.9 — Measurements recorded above, D009 amended, READMEs updated.
+* [x] **M1: Reproducible realistic (Olist) database**
+* [x] **M2: MCP analytics capabilities**: `get_relationships`, `get_sample_rows`, `get_table_statistics`, `get_column_statistics`
+* [x] **M3: Metadata + pgvector**: metadata docs, embeddings (fastembed), pgvector storage, `search_metadata`, seeding
+* [x] **M4: First LangGraph agent**: standalone `app/agent/`, read-only MCP boundary, retry recovery, bounded attempts, Langfuse fail-open tracing.
+* [x] **M5: Observability (Langfuse)**: end-to-end run traces, nodes/state, LLM calls, MCP tool calls, retries, final answer; fail-open, flush-on-exit.
+* [x] **M6: Evaluation**: 30-case benchmark (`data/evaluation/olist_v1.yaml`), deterministic reference-SQL judging, `app/evaluation/` (dataset/judges/runner/report), `scripts/run_evaluation.py` CLI with JSON + markdown reports.
+* [x] **M7.1: Manager groundwork**: `app/manager/`, state, evidence records, decompose + validation (≤4 sub-questions).
+* [x] **M7.2: Manager orchestration**: decompose → sequential sub-analyses → evidence; bounded retry; all-failed fails.
+* [x] **M7.3: Synthesis**: grounded report + deterministic groundedness check; never ship a fabricated report.
+* [x] **M7.4: Manager surface + observability**: `run_manager()` + CLI + `--out`, one shared capabilities/LLM client, nested Langfuse traces.
+* [x] **M7.5: Inspect node**: one bounded follow-up round (≤1 round, ≤2 queries) decided by the model and validated deterministically; degrades (never fails) on budget exhaustion/unusable output; follow-up evidence flows into synthesis grounding.
+* [x] **M7.6: Management-level evaluation extension**: structural grading (decomposition validity, follow-up budget, groundedness, completion, per-sub-analysis errors) for management scenarios in the M6 harness; `app/evaluation/manager_dataset.py`, `manager_runner.py`, `scripts/run_manager_evaluation.py`, `data/evaluation/manager_v1.yaml` (6 scenarios); tests; committed on `dev`. Cost is measured, not estimated: the benchmark reports real MCP tool calls per case, per scenario and per analyst sub-run (a delegating `CountingCapabilities` installed at the manager composition root, attributed around each analyst run), so a management request's price is visible in `results.json` and `evidence.json`.
+  * **Measured (2026-11-16, `opencode`/`deepseek-v4.1-flash`):** 6/6 scenarios structurally pass; 132 MCP calls over 33 analyst runs = 4.00 calls per run, every scenario exactly 4.00; 0 unattributed calls (per-record sums equal run totals); run-level shape 12 calls (3 runs, no follow-up) to 24 calls (6 runs, both follow-up cap reached); mean latency 366.9s per scenario, whole benchmark ≈ 39 min. The flat 4.00 rate means the analyst's schema discovery is fixed-cost, so a scenario's price tracks its analyst-run count (the follow-up round costs exactly one more analyst run).
+* [x] **M7 Stage A wrap-up**: first live end-to-end manager run against the real LLM (manual); decompose quality and groundedness false positives assessed, then mitigated with stricter extraction + correction retry.
+* [x] **M8: Demonstrable surface + parallel manager**: nine tickets, spec in `docs/specs/2026-11-17-m8-parallel-manager-and-web-surface.md`:
+  * M8.1: MCP server concurrency readiness (`DB_POOL_MAX_SIZE`; embedding off the event loop behind a cancellation-safe thread guard).
+  * M8.2: Analyst progress events (`app/progress.py`, fail-open, no-sink path free).
+  * M8.3: Parallel sub-analyses (`MANAGER_MAX_PARALLELISM`, default 4) with exact per-run call attribution; the "settle then re-raise" rule keeps a crash clean.
+  * M8.4: Manager pipeline events on one ordered sequence (child emitters), including degraded-inspect and groundedness verdicts.
+  * M8.5 (Loopback web surface): `POST /api/run` → SSE → final payload with evidence rows, elapsed time and real call counts; `python -m app.web --check`.
+  * M8.6: Live pipeline rendering (evidence cards with SQL/rows/answer, follow-up round, verdicts, rejected report shown as rejected).
+  * M8.7 (Analyst mode): one question answers inside the same page and stream.
+  * M8.8: Bounded concurrency with an explicit `queued` frame; slots released on success, failure, raise and disconnect.
+  * M8.9: Measurements recorded above, D009 amended, READMEs updated.
   * Two adversarial review rounds folded in (see the M8 section).
-* [x] **Live validation with a hosted reasoning model** (closes the manual steps M4/M6/M7 left open) — `LLM_PROVIDER=opencode`, `OPENCODE_MODEL=deepseek-v4.1-flash`, `LLM_REASONING_EFFORT=high`: all 30 analyst cases executed, 24 passed (80%; easy 10/10, medium 10/12, hard 4/8), 0 retries, ~10 s/case, all 6 failures genuine result-set mismatches (no harness errors); one management request completed end-to-end with a grounded report and a single bounded follow-up round (~13 min). Langfuse export remains unverified (keys unset, tracer fail-open).
+* [x] **Live validation with a hosted reasoning model** (closes the manual steps M4/M6/M7 left open): `LLM_PROVIDER=opencode`, `OPENCODE_MODEL=deepseek-v4.1-flash`, `LLM_REASONING_EFFORT=high`: all 30 analyst cases executed, 24 passed (80%; easy 10/10, medium 10/12, hard 4/8), 0 retries, ~10 s/case, all 6 failures genuine result-set mismatches (no harness errors); one management request completed end-to-end with a grounded report and a single bounded follow-up round (~13 min). Langfuse export remains unverified (keys unset, tracer fail-open).
   Follow-up measured with the token caps raised to 32768/16384 (`LLM_REASONING_EFFORT=high`): analyst benchmark 23/30, **0 truncation failures** (the old 512-token answer cap had killed two hard cases outright; one answer step legitimately generated 10550 tokens), 0 retries, 11 s/case. Remaining failures are query-semantics and type-strictness mismatches (`ELSE 0` vs `NULL`, `DISTINCT` key, month string vs date, column count), not limits. The M7.6 manager benchmark then ran **6/6 passed**, 0 retries, avg 398 s/scenario: every scenario produced a structurally valid decomposition (3-4 sub-questions), 0 sub-analysis errors, 0 follow-up errors, and a grounded report (5 of 6 also triggered the bounded follow-up round, e.g. re-checking the Sep-Oct 2018 data cut-off before concluding a decline).
 
 Next:
 
 No staged deliverables remain open. Optional follow-up work: broader live
 manager evaluation coverage, prompt tuning, a run-history store for the web
-surface, and token/dollar accounting (neither exists today — the surface shows
+surface, and token/dollar accounting (neither exists today; the surface shows
 elapsed time and MCP calls only). No new milestone should be implemented without
 an explicit request.
-# 18. Portfolio Objective — FDE Roadmap
+# 18. Portfolio Objective: FDE Roadmap
 
 The project has a second, explicit purpose: serve as hiring evidence for
 Forward Deployed Engineer (FDE) roles in Europe within 6–12 months. The full
-roadmap — researched European job-market requirements, six transformation
-paths, sequencing, and a ground alignment task — lives in
+roadmap (researched European job-market requirements, six transformation
+paths, sequencing, and a ground alignment task) lives in
 `docs/fde-portfolio-roadmap.md`, which is the source of truth for the
 portfolio objective.
 
 Grilling (2026-12-03): the roadmap scope is locked (25-question session), all
-six paths are kept, and the ground alignment task has been executed — the
+six paths are kept, and the ground alignment task has been executed: the
 LangSmith/Gemma drift in this file was reconciled (§3, §10, §11, §14), the
 milestone logs compressed, and the security inventory + provider facts
 recorded in `docs/fde-portfolio-roadmap.md` §5.
 
 Locked per-path scope:
 
-* Path 1 — simulated customer deployment framing; Path 2 — public eval story
+* Path 1: simulated customer deployment framing; Path 2: public eval story
   (dated committed benchmark reports with a reproduction command; CI runs the
   deterministic suite only; minimal GitHub Actions: `ruff check` +
   `uv run pytest`, DB integration tests self-skip).
-* Path 3 — pragmatic hardening: structured audit logging + app container +
+* Path 3 (pragmatic hardening): structured audit logging + app container +
   Terraform/LocalStack deployment; static token documented as the upgrade
-  path to OIDC; full OIDC explicitly out of scope. LocalStack only for now —
+  path to OIDC; full OIDC explicitly out of scope. LocalStack only for now;
   no live deployment until applications go out.
-* Path 4 — arbitrary-CSV auto-onboarding reachable from both a one-command
+* Path 4: arbitrary-CSV auto-onboarding reachable from both a one-command
   `onboard` CLI and an upload view in the React SPA; single active
   onboarded-dataset slot (Olist stays the built-in default); ingestion is a
   separate validated write path that never executes user SQL (the
   SELECT-only safety layer and its tests remain untouched); validated
   against one curated EU-flavored second dataset committed as a fixture.
-* Path 5 — Vite + React + TypeScript SPA replacing the static HTML page,
+* Path 5: Vite + React + TypeScript SPA replacing the static HTML page,
   consuming the existing `/api/run` SSE contract, built assets served from
   the same FastAPI app (single container).
-* Path 6 — the junior-adjacent-role strategy (Deployment Strategist /
+* Path 6: the junior-adjacent-role strategy (Deployment Strategist /
   Solutions Engineer / Frontier Academy) is dropped entirely; public
   write-up (fictional Olist brief + one fully anonymized real production
   write-up) + direct mid-level FDE applications to the researched employers.

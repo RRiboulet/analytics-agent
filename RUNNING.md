@@ -15,7 +15,7 @@ cd /workspace/analytics-agent
   * An LLM backend is configured in `.env` (see [Configuration](#configuration)).
 * At a minimum, this needs: the Postgres container, the MCP server, and the
   LLM backend. The MCP server is **required** for the agent, manager, and
-  evaluation — they reach the database only through it.
+  evaluation; they reach the database only through it.
 
 ## 1. Start the database (first time or after a reset)
 
@@ -31,7 +31,7 @@ docker compose down -v && docker compose up -d postgres
 ```
 
 Rebuild the semantic metadata index (pgvector) whenever the database is
-recreated (the script is idempotent — safe to re-run):
+recreated (the script is idempotent, safe to re-run):
 
 ```bash
 uv run python -m scripts.seed_metadata
@@ -65,7 +65,7 @@ uv run python -m app.agent --json "How does delivery time relate to review score
 
 `--json` prints the full run state (status, attempts, generated SQL, answers).
 
-## 4. Run the autonomous analytics manager (M7 — latest)
+## 4. Run the autonomous analytics manager (M7, latest)
 
 Give it a high-level management request. It decomposes it into ≤4 sub-analyses,
 runs each through the analyst agent, and synthesizes a report whose numbers are
@@ -107,27 +107,27 @@ ruff format --check .
 
 Everything lives in `analytics-agent/.env` (`.env.example` documents all keys):
 
-* `LLM_PROVIDER` — `openrouter` (hosted, fast) or `llamacpp` (local
+* `LLM_PROVIDER`: `openrouter` (hosted, fast) or `llamacpp` (local
   llama.cpp server on `LLM_BASE_URL`). Default is `llamacpp`.
-* `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` — used when
+* `OPENROUTER_API_KEY` / `OPENROUTER_MODEL`: used when
   `LLM_PROVIDER=openrouter`.
   The `opencode` provider is also available (per PLAN.md decision D007;
   used for the live validation runs).
-* `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` — optional tracing. When set,
+* `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`: optional tracing. When set,
   every agent/manager run is exported to Langfuse (cloud by default); tracing
   is fail-open and never blocks a run.
-* `AGENT_MAX_ATTEMPTS` / `MANAGER_MAX_ATTEMPTS` — retry budgets.
-* `MANAGER_MAX_PARALLELISM` — how many analyst sub-runs the manager runs at
+* `AGENT_MAX_ATTEMPTS` / `MANAGER_MAX_ATTEMPTS`: retry budgets.
+* `MANAGER_MAX_PARALLELISM`: how many analyst sub-runs the manager runs at
   once (default 4, minimum 1; 1 is the old sequential behavior).
 
 ## Notes
 
 * The MCP server (step 2) must be running for steps 3–5.
-* The agent/manager take the question as a *positional* argument — quote it.
+* The agent/manager take the question as a *positional* argument (quote it).
 * With `LLM_PROVIDER=llamacpp` (local CPU model, ~1–3 tok/s) a manager run can
   take several minutes; OpenRouter is much faster.
 * The database is strictly read-only from the agent's point of view: every
   query passes through the SQL safety boundary.
 * With `LLM_PROVIDER=openrouter` (and with Langfuse Cloud tracing), questions,
-  generated SQL, and query results are sent to a third-party SaaS — the
+  generated SQL, and query results are sent to a third-party SaaS; the
   project accepts this tradeoff for development (see PLAN.md D005/D007).

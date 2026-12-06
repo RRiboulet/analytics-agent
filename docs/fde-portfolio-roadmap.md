@@ -1,4 +1,4 @@
-# FDE Portfolio Roadmap — Analytics Agent → Forward Deployed Engineer (Europe)
+# FDE Portfolio Roadmap: Analytics Agent → Forward Deployed Engineer (Europe)
 
 Purpose: steer this project so that within 6–12 months it functions as hiring
 evidence for Forward Deployed Engineer (FDE) roles in Europe. This document is
@@ -9,14 +9,14 @@ in `PLAN.md`.
 
 Employers hiring in Europe:
 
-* **Mistral AI (Paris)** — "Applied AI, Forward Deployed Engineer": embed with
+* **Mistral AI (Paris)**, "Applied AI, Forward Deployed Engineer": embed with
   enterprise customers, translate requirements into agentic solutions, join
   pre-sales calls, build on the Mistral stack.
-* **OpenAI Deployment Company (London)** — FDE function spun out as a
+* **OpenAI Deployment Company (London)**: FDE function spun out as a
   consultancy (~150 FDEs, partly via the Tomoro4 acquisition).
-* **Anthropic (Europe)** — FDE roles plus the Frontier Academy residency that
+* **Anthropic (Europe)**: FDE roles plus the Frontier Academy residency that
   trains engineers employed by customers/consultancies.
-* **Palantir (London/Berlin)** — the European origin of the role; lowest bar
+* **Palantir (London/Berlin)**: the European origin of the role; lowest bar
   (1+ years experience) and pay band $135k–200k.
 * **European startups** (e.g. German enterprise/public-sector, Dutch
   construction-tech): RAG, agents, evals, vector DBs, CI/CD, observability,
@@ -32,13 +32,13 @@ Two honest realities:
 1. **Seniority skews senior.** Of 738 tracked ads, 98 Senior / 27 Lead / 19
    Manager vs a handful of junior/associate. Junior entry happens mainly via
    adjacent roles: AI Deployment Strategist, Solutions Engineer, AI-consultancy
-   positions — converting internally.
+   positions, converting internally.
 2. **Local language matters** in much of the EU market. English-only
    candidates compete best in remote-first, Paris/London, or
    solutions-engineer-adjacent roles.
 
 The hiring signal that repeats everywhere: *demonstrate that you can take a
-vague problem and turn it into a working, evaluated system* — two or three
+vague problem and turn it into a working, evaluated system*: two or three
 projects where you took a real process, built an AI system for it, and can show
 what changed.
 
@@ -69,7 +69,7 @@ frontend, and a repeatable "onboard a new customer dataset" path.
 
 ## 3. The six transformation paths
 
-### Path 1 — Reframe V2 as a simulated customer deployment
+### Path 1: Reframe V2 as a simulated customer deployment
 Write a realistic "customer brief" with vague, messy analytical questions for
 the Olist dataset; the existing discover → SQL → validate → iterate →
 evidence-based-answer pipeline becomes the deployment story. Deliverable: a
@@ -78,48 +78,48 @@ demo. Cheapest change: same code, different framing.
 Signal: "embed with customers, understand their domain, co-develop solutions
 in undefined problem spaces" (OpenAI's own wording).
 
-### Path 2 — Publish the evaluation story
+### Path 2: Publish the evaluation story
 The eval harness exists (M6/M7.6) but is internal. Extend it into a public,
 quotation-ready artifact: benchmark report in the repo, regression gate in CI,
 a page/section that states accuracy, cost (MCP calls), latency and failure
 modes honestly.
-Signal: "turning field judgments into evals" — the single biggest
+Signal: "turning field judgments into evals", the single biggest
 differentiator between a demo and a deployed system.
 
-### Path 3 — Enterprise hardening: audit, deployment, cloud (locked scope)
+### Path 3, Enterprise hardening: audit, deployment, cloud (locked scope)
 Add structured audit logging to the web/API surface, containerize the app,
 and deploy with infrastructure-as-code (Terraform) to LocalStack (AWS
 emulated). The read-only SQL boundary stays the formally presented security
 story; a static token authenticates access and is documented as the upgrade
-path to OIDC — full OIDC is explicitly out of scope.
+path to OIDC (full OIDC is explicitly out of scope).
 Signal: the security/compliance + CI/CD + observability stack that appears
 verbatim in German/Dutch postings; OpenAI's "audit evidence for regulated
 launches".
 
-### Path 4 — "Deploy to a new customer in one command" (locked scope)
+### Path 4: "Deploy to a new customer in one command" (locked scope)
 Arbitrary-CSV auto-onboarding, reachable from BOTH a one-command `onboard`
 CLI and an upload view in the React SPA. Minimal floor: schema inference →
 parameterized bulk load → existing introspection + pgvector metadata
 bootstrap → answering questions day one; domain prompt tuning stays a
 documented manual step. A single active onboarded-dataset slot (Olist
 remains the built-in default). Ingestion is a separate validated write path
-that never executes user SQL — the SELECT-only safety layer and its tests
+that never executes user SQL; the SELECT-only safety layer and its tests
 remain untouched. Validated against one curated EU-flavored second dataset
 committed as a fixture. Deliverable: deployment guide + video.
 Signal: Anthropic's "identify and codify repeatable deployment patterns";
 proves the undefined-problem-space skill and is the most demo-friendly
 artifact.
 
-### Path 5 — Vite + React + TypeScript SPA (locked scope)
+### Path 5: Vite + React + TypeScript SPA (locked scope)
 A Vite + React + TypeScript SPA REPLACING the current static HTML page,
 consuming the existing `POST /api/run` SSE contract: question submission,
 live pipeline view (evidence cards, verdicts, follow-up round, rejected
 reports), run history. Built assets are served from the same FastAPI app
-(single container) — the backend contract already exists and is tested.
+(single container), and the backend contract already exists and is tested.
 Signal: TypeScript in 35% of FDE postings; "build customer-facing surfaces on
 top of a platform" is the job description in one sentence.
 
-### Path 6 — The human layer: public write-up + direct applications (locked)
+### Path 6 (The human layer): public write-up + direct applications (locked)
 Write the project up publicly (case-study blog after a secrets audit: the
 fictional Olist brief + one fully anonymized real production write-up), then
 apply directly for mid-level FDE roles at the researched employers. The
@@ -134,7 +134,7 @@ the public write-up is the hiring evidence.
   finished M-milestones).
 * **Months 4–6:** Path 5 (React/TS frontend) + Path 3 (hardening), in
   parallel where possible.
-* **Months 7–12:** Path 4, then Path 6 ongoing (both kept — locked 2026-12-03).
+* **Months 7–12:** Path 4, then Path 6 ongoing (both kept, locked 2026-12-03).
 * Principle: two strong case studies beat six shallow ones.
 
 ## 5. Ground alignment record (2026-12-03)
@@ -142,7 +142,7 @@ the public write-up is the hiring evidence.
 A grilling session (25 questions) locked the roadmap scope; the ground task
 has been executed. What it established:
 
-**Security inventory — the truthful Path 3 baseline:**
+**Security inventory (the truthful Path 3 baseline):**
 
 * Done and tested: the SELECT-only SQL safety layer (PLAN.md §12;
   `app/sql_safety.py`; `db/init/03_readonly_role.sql`; read-only role
@@ -152,7 +152,7 @@ has been executed. What it established:
 **Provider facts (recorded in PLAN.md decisions D005/D007):**
 
 * Observability is Langfuse (cloud default, self-host hatch via
-  `LANGFUSE_HOST`) — LangSmith is not used.
+  `LANGFUSE_HOST`). LangSmith is not used.
 * The provider line evolved llamacpp → openrouter → opencode; live
   validation ran on `opencode`/`deepseek-v4.1-flash`: 24/30 then 23/30
   analyst benchmark (after the token-cap fix), 6/6 manager.
@@ -165,7 +165,7 @@ has been executed. What it established:
 * Public GitHub mirror + case-study blog after a secrets audit.
 * LocalStack only for now; no live deployment until applications go out.
 * Keep all six paths; sequencing 1+2 → 5+3 → 4 → 6 ongoing.
-* CI: minimal GitHub Actions — `ruff check` + `uv run pytest`; DB
+* CI: minimal GitHub Actions with `ruff check` + `uv run pytest`; DB
   integration tests self-skip.
 * Eval report: dated committed artifact with a reproduction command; CI
   runs the deterministic suite only.

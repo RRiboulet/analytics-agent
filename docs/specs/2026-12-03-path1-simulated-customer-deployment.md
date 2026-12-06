@@ -1,4 +1,4 @@
-# Path 1 — Simulated Customer Deployment (FDE Portfolio)
+# Path 1: Simulated Customer Deployment (FDE Portfolio)
 
 ## Objective
 
@@ -6,7 +6,7 @@ The analytics-agent is technically complete (M0–M8) but currently reads as a
 system built for its own sake. For Forward Deployed Engineer hiring evidence,
 it must read as a *deployment*: a customer with a vague, messy analytical
 problem, and a shipped, evaluated system that solved it. Path 1 reframes the
-existing V2 pipeline as that deployment story — same code, different framing —
+existing V2 pipeline as that deployment story (same code, different framing)
 and produces the first of the two case studies the FDE roadmap requires
 (`docs/fde-portfolio-roadmap.md` Path 1, scope locked 2026-12-03).
 
@@ -68,7 +68,7 @@ and produces the first of the two case studies the FDE roadmap requires
   at the repo root under `docs/`, alongside the FDE roadmap; PLAN.md
   remains the engineering source of truth.
 - Run artifacts committed as the demo evidence instead of producing a video
-  now; the 5-minute demo is a script plus committed reports — any video is
+  now; the 5-minute demo is a script plus committed reports, and any video is
   recorded later from the script.
 - Customer identity: a fictional Brazilian marketplace operator, name chosen
   by the implementer and marked as fictional.
@@ -76,7 +76,7 @@ and produces the first of the two case studies the FDE roadmap requires
 ## Test seams
 
 No new seams. Recorded runs reuse the existing public entrypoints:
-`python -m app.manager --out …` and `python -m app.agent` — the same surfaces
+`python -m app.manager --out …` and `python -m app.agent`, the same surfaces
 M8 validated. Prior art: the M8 live validation and the manager benchmark
 used exactly these.
 
@@ -91,7 +91,7 @@ used exactly these.
       failure modes, and links the brief and run artifacts.
 - [ ] B4: the demo script names the exact commands and the 5-minute narrative.
 - [ ] B5: README/intro framing updated and cross-links all Path 1 artifacts.
-- [ ] B6: no code changes — `uv run pytest -q` from `analytics-agent/` still
+- [ ] B6: no code changes, and `uv run pytest -q` from `analytics-agent/` still
       reports 530 passed, 1 skipped; `ruff check .` clean.
 
 ## Verification
