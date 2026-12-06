@@ -806,5 +806,9 @@ Paris prime target; ~12 h/week; public GitHub mirror + case-study blog after
 a secrets audit. A `mistral` provider following the existing provider
 pattern is part of the locked work list.
 
-Next: Path 1 + Path 2 in months 1–3, before any React/hardening work. No new
-milestone should be implemented without an explicit request.
+Path 1 is delivered: the simulated customer deployment (fictional customer
+Tucano Comércio S.A.) shipped 2026-12-06, merged via PRs #22/#23 (customer
+brief, case study with recorded Q1–Q7 runs, demo script, README framing;
+spec `docs/specs/2026-12-03-path1-simulated-customer-deployment.md`).
+Next: Path 2 (public eval story) per the sequencing above, then Paths 5, 3,
+4 and 6. No new milestone should be implemented without an explicit request.

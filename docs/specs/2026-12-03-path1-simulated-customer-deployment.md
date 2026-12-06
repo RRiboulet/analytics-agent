@@ -82,16 +82,16 @@ used exactly these.
 
 ## Acceptance criteria
 
-- [ ] B1: `docs/customer-brief.md` exists, is marked fictional, and contains
+- [x] B1: `docs/customer-brief.md` exists, is marked fictional, and contains
       6–10 vague business questions with no schema hints.
-- [ ] B2: every brief question has a committed run artifact (grounded
+- [x] B2: every brief question has a committed run artifact (grounded
       report) or an honest "system cannot answer" note, under
       `docs/case-study/runs/`.
-- [ ] B3: the case study cites only measured numbers, states limits and
+- [x] B3: the case study cites only measured numbers, states limits and
       failure modes, and links the brief and run artifacts.
-- [ ] B4: the demo script names the exact commands and the 5-minute narrative.
-- [ ] B5: README/intro framing updated and cross-links all Path 1 artifacts.
-- [ ] B6: no code changes, and `uv run pytest -q` from `analytics-agent/` still
+- [x] B4: the demo script names the exact commands and the 5-minute narrative.
+- [x] B5: README/intro framing updated and cross-links all Path 1 artifacts.
+- [x] B6: no code changes, and `uv run pytest -q` from `analytics-agent/` still
       reports 530 passed, 1 skipped; `ruff check .` clean.
 
 ## Verification
