@@ -1,0 +1,45 @@
+# The image bakes the pi CLI and the my-agent-setup release from the
+# checkout's recorded-resolution policy (an exact pin or latest), and its
+# postCreate blocks are vendored copies of the canonical kit library in
+# RRiboulet/my-agent-setup (spec 2026-12-05-devcontainer-rebuild-hardening.md,
+# R4/D4). This is the cheap, offline check that the resolver, Dockerfile,
+# compose and postCreate agree, that the vendored copies have not drifted from
+# the canonical ones, and that the vendored suites still pass; building the
+# image is `devc rebuild analytics-agent`'s job on the VM.
+name: agent versions and devcontainer drift
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: Check the recorded agent versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check the recorded agent versions
+        run: sh .devcontainer/check-agent-versions.sh
+
+  drift:
+    name: Check vendored kit blocks for drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # Enforced, fully offline: kit.canonical.sha256 records the canonical
+      # revision (RRiboulet/my-agent-setup kit library, ticket 03) each vendored
+      # block was adopted from. Any edit to a vendored copy fails this step
+      # naming the file; the manifest is regenerated from the adopted kit
+      # release when the version records are next bumped.
+      - name: Check vendored blocks against the recorded canonical revision
+        run: cd .devcontainer && sha256sum --check --strict kit.canonical.sha256

@@ -38,11 +38,13 @@ and `postCreate.sh` declares that baked path in the container's own agent
 settings. No other container shares the volume, the package, or any credential
 with this one.
 
-To bump the package: change `.devcontainer/pi-agent-setup.version`, change the
-`ARG PI_AGENT_SETUP_TAG=` line in the Dockerfile to the same tag, run
-`sh .devcontainer/check-pi-agent-setup.sh`, then `devc rebuild analytics-agent`.
-The build and `postCreate` both fail if the two disagree, and `postCreate`
-also fails if the running image carries a different tag than the checkout pins.
+To bump either pin: edit the policy file (`pi-cli.version`, a bare semver, or
+`my-agent-setup.version`, a stable vX.Y.Z tag), run
+`sh .devcontainer/check-agent-versions.sh`, then `devc rebuild analytics-agent`.
+initializeCommand resolves the policies into the generated `*.resolved` records
+before the build; the Dockerfile installs/clones from the records and fails if a
+pin moved without re-resolution, `postCreate` fails if the running image carries
+a different release than the checkout pins.
 
 ## Working Directory
 
