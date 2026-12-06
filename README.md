@@ -1,6 +1,22 @@
 # Analytics Agent
 
-An autonomous analytics system over a realistic relational dataset (Olist Brazilian e-commerce), built as a local demonstration:
+This repository ships an analytics deployment for a customer: Tucano Comércio
+S.A., a fictional Brazilian marketplace operator (the engagement is simulated,
+the system and the measurements behind it are real, see
+[`docs/fde-portfolio-roadmap.md`](docs/fde-portfolio-roadmap.md) for the
+portfolio framing). Their Head of Marketplace Operations sent a deliberately
+vague, messy analytics memo, the
+[customer brief](docs/customer-brief.md): no table names, no schema hints, no
+agreed definitions. What answered it is the shipped, evaluated system below:
+brief, manager/analyst runs, grounded reports, with the committed evidence in
+the [case study](docs/case-study.md) and
+[`docs/case-study/runs/`](docs/case-study/runs/) (the Q1–Q7 answers, failures
+included), and a 5-minute [demo script](docs/demo-script.md) that walks the
+same path with the exact commands.
+
+Underneath the deployment, it is an autonomous analytics system over a
+realistic relational dataset (Olist Brazilian e-commerce), built as a local
+demonstration:
 
 - a **read-only MCP server** exposing database capabilities (table discovery, schema inspection, bounded `SELECT` queries, semantic metadata search) over PostgreSQL 16
 - a **SQL safety layer** enforcing strictly read-only access — the agent can never gain unrestricted database access
@@ -26,6 +42,10 @@ The long-term goal is an **Autonomous Analytics Manager**; see [`PLAN.md`](PLAN.
 - Project setup, running the server and the web surface, and connecting a client: [`analytics-agent/README.md`](analytics-agent/README.md)
 - Development workflow, conventions, and safety rules: [`AGENTS.md`](AGENTS.md)
 - Roadmap and milestones: [`PLAN.md`](PLAN.md)
+- Customer brief (the fictional customer's memo): [`docs/customer-brief.md`](docs/customer-brief.md)
+- Case study (brief, shipped system, measured results, recorded runs): [`docs/case-study.md`](docs/case-study.md) and [`docs/case-study/runs/`](docs/case-study/runs/)
+- 5-minute demo script: [`docs/demo-script.md`](docs/demo-script.md)
+- FDE portfolio roadmap: [`docs/fde-portfolio-roadmap.md`](docs/fde-portfolio-roadmap.md)
 
 ## Development environment
 

@@ -66,9 +66,17 @@ Expected: **SP $5,202,955.05 / RR $7,829.43** (recorded in
 `docs/case-study/runs/q5-regions/answer.md`).
 
 **About the manager:** the multi-part manager runs (~6 minutes each) are shown
-as *pre-recorded artifacts*, not live. Have
-`docs/case-study/runs/README.md` open to show that all seven brief questions
-were recorded this way, answered or not.
+as *pre-recorded artifacts*, not live. Those artifacts are genuine runs of the
+existing system, reproducible with the exact manager command from
+[`docs/case-study/runs/README.md`](case-study/runs/README.md) (Reproduction
+block), run per artifact with the request quoted in its `answer.md`:
+
+```bash
+LLM_PROVIDER=openrouter uv run python -m app.manager --out /tmp/manager-run "<exact request from artifact>"
+```
+
+Have `docs/case-study/runs/README.md` open to show that all seven brief
+questions were recorded this way, answered or not.
 
 ## 3:30–4:30: The groundedness story (pre-recorded artifacts)
 
