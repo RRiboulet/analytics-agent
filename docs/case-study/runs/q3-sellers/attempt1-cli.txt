@@ -1,0 +1,11 @@
+Status: failed
+Attempts: 1
+Sub-analyses: 4
+MCP calls: 32 (query 20, get_relationships 4, list_tables 4, search_metadata 4)
+  - What is the trend in monthly sales for each seller over the last six months, and which sellers have experienced a decline in sales during this period?
+  - Which sellers have a higher than average percentage of late orders in the last three months compared to the overall seller performance?
+  - What is the cancellation rate for each seller over the last three months, and which sellers have a cancellation rate above the average?
+  - How do the average order review ratings compare for sellers with declining sales versus those with stable or increasing sales over the last six months?
+Error: sub-question 0 (What is the trend in monthly sales for each seller over the last six months, and which sellers have experienced a decline in sales during this period?): Query failed: column o.order_date does not exist
+
+(no report produced)

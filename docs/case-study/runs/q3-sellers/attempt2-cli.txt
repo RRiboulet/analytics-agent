@@ -1,0 +1,14 @@
+Status: failed
+Attempts: 1
+Sub-analyses: 6
+MCP calls: 34 (query 16, get_relationships 6, list_tables 6, search_metadata 6)
+  - What is the trend in monthly sales for each seller over the last six months, and which sellers show a decline in sales during this period?
+  - Which sellers have a higher than average percentage of late orders in the last three months?
+  - Which sellers have a higher than average percentage of canceled orders in the last three months?
+  - What is the average rating of sellers with declining sales, and how does it compare to the overall average rating of all sellers?
+Follow-ups: 2
+  - What are the reasons for the failure of the queries related to sales trends and seller ratings?
+  - Can we analyze the sales data for sellers over a longer timeframe to identify any patterns or anomalies?
+Error: Report number 100.0 does not appear in any evidence result set or task context (groundedness violation).
+
+(no report produced)
