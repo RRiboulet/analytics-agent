@@ -25,7 +25,8 @@ demonstration:
 - a **loopback web surface** that streams a run's pipeline live and ends with that report
 - **evaluation tooling** (deterministic reference-SQL benchmark) and observability for the full workflow
 
-The long-term goal is an **Autonomous Analytics Manager**; see [`PLAN.md`](PLAN.md) for the vision, milestones, and current status. `PLAN.md` is the source of truth for project direction.
+The manager and simulated deployment are complete. [Path 2](PLAN.md)
+will publish reproducible benchmark reports and add deterministic CI checks.
 
 ## Repository layout
 
@@ -39,6 +40,7 @@ The long-term goal is an **Autonomous Analytics Manager**; see [`PLAN.md`](PLAN.
 
 ## Documentation
 
+- [Run the analyst, manager and benchmarks](RUNNING.md)
 - Project setup, running the server and the web surface, and connecting a client: [`analytics-agent/README.md`](analytics-agent/README.md)
 - Development workflow, conventions, and safety rules: [`AGENTS.md`](AGENTS.md)
 - Roadmap and milestones: [`PLAN.md`](PLAN.md)

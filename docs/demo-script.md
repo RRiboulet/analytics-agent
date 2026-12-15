@@ -21,7 +21,7 @@ agent that reaches it only through a read-only MCP boundary."*
 
 ```bash
 cd /workspace/analytics-agent
-docker compose up -d postgres      # customer DB (Olist data)
+# The DevContainer starts PostgreSQL automatically.
 uv run python -m app               # terminal 1: MCP server on localhost:8000
 ```
 

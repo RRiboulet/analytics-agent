@@ -111,7 +111,7 @@ matched the recorded answers exactly.
 
 All benchmark figures below are from the PLAN.md M8 measurement records
 (measured 2026-11-16/17 on `opencode`/`deepseek-v4.1-flash`); the run figures
-are from the ticket-02 artifacts above. Nothing here is projected.
+are from the recorded runs above. Nothing here is projected.
 
 - Analyst benchmark: **23/30** after the token-cap fix (**24/30** at the
   original caps; the old 512-token answer cap had caused 2 truncation
@@ -126,7 +126,7 @@ are from the ticket-02 artifacts above. Nothing here is projected.
   0.1 s (15/33/67/86 s) and the sub-analysis stage cost ~86 s instead of
   ~201 s serial (~2.3×), while end-to-end gain was modest (~3%) because the
   wave is bounded by its slowest member and synthesis stays serial.
-- Spot-checks (ticket 02): both independent SQL verifications matched:
+- Spot-checks: both independent SQL verifications matched:
   99,441 orders and $1,258,681.34.
 
 ## 5. Limits and trade-offs, stated plainly

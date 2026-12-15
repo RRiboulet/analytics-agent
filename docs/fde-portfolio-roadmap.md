@@ -63,24 +63,17 @@ Much of the FDE toolkit is already built (see PLAN.md status):
 * Web surface: `POST /api/run` → SSE → live pipeline rendering with queued
   concurrency (M8).
 
-What is missing for the FDE story: framing as a customer deployment, a public
-evaluation story, enterprise hardening (auth, audit, cloud), a TypeScript/React
-frontend, and a repeatable "onboard a new customer dataset" path.
-
 ## 3. The six transformation paths
 
-### Path 1: Reframe V2 as a simulated customer deployment
-Write a realistic "customer brief" with vague, messy analytical questions for
-the Olist dataset; the existing discover → SQL → validate → iterate →
-evidence-based-answer pipeline becomes the deployment story. Deliverable: a
-written case study (vague brief → shipped system → what changed) + a 5-minute
-demo. Cheapest change: same code, different framing.
-Signal: "embed with customers, understand their domain, co-develop solutions
-in undefined problem spaces" (OpenAI's own wording).
+### Path 1: Simulated customer deployment (complete)
+
+The [customer brief](customer-brief.md), [case study](case-study.md),
+[recorded runs](case-study/runs/) and [demo script](demo-script.md)
+shipped on 2026-12-06.
 
 ### Path 2: Publish the evaluation story
 The eval harness exists (M6/M7.6) but is internal. Extend it into a public,
-quotation-ready artifact: benchmark report in the repo, regression gate in CI,
+quotation-ready artifact: benchmark report in the repo, deterministic test suite in CI,
 a page/section that states accuracy, cost (MCP calls), latency and failure
 modes honestly.
 Signal: "turning field judgments into evals", the single biggest
@@ -137,25 +130,11 @@ the public write-up is the hiring evidence.
 * **Months 7–12:** Path 4, then Path 6 ongoing (both kept, locked 2026-12-03).
 * Principle: two strong case studies beat six shallow ones.
 
-## 5. Ground alignment record (2026-12-03)
+## 5. Scope and constraints
 
-A grilling session (25 questions) locked the roadmap scope; the ground task
-has been executed. What it established:
-
-**Security inventory (the truthful Path 3 baseline):**
-
-* Done and tested: the SELECT-only SQL safety layer (PLAN.md §12;
-  `app/sql_safety.py`; `db/init/03_readonly_role.sql`; read-only role
-  `olist_readonly`).
-* Absent: auth, audit logging, cloud deployment.
-
-**Provider facts (recorded in PLAN.md decisions D005/D007):**
-
-* Observability is Langfuse (cloud default, self-host hatch via
-  `LANGFUSE_HOST`). LangSmith is not used.
-* The provider line evolved llamacpp → openrouter → opencode; live
-  validation ran on `opencode`/`deepseek-v4.1-flash`: 24/30 then 23/30
-  analyst benchmark (after the token-cap fix), 6/6 manager.
+The [project plan](../PLAN.md) records the SQL safety boundary, provider
+choices and measurement baseline. The web endpoint supports an optional
+shared token. Audit logging and cloud deployment remain in Path 3.
 
 **Locked decisions:**
 
@@ -175,8 +154,5 @@ has been executed. What it established:
 
 ## 6. Next step
 
-The grilling session completed on 2026-12-03 and the ground task has been
-executed. Next step: Path 1 (simulated customer deployment framing)
-together with Path 2 (public eval story) in months 1–3, before any
-React/hardening work. No new milestone should be implemented without an
-explicit request.
+[Path 2](../PLAN.md) is next. Publish reproducible evaluation results
+and add deterministic CI before starting frontend or deployment work.

@@ -7,28 +7,12 @@ the project home:
 cd /workspace/analytics-agent
 ```
 
-## Prerequisites
+## 1. Prepare the DevContainer
 
-* The environment is ready when:
-  * `uv` is available (Python 3.13; the `.venv/` environment is managed by uv).
-  * Postgres is up: `docker compose ps` shows `postgres` as `Up (healthy)`.
-  * An LLM backend is configured in `.env` (see [Configuration](#configuration)).
-* At a minimum, this needs: the Postgres container, the MCP server, and the
-  LLM backend. The MCP server is **required** for the agent, manager, and
-  evaluation; they reach the database only through it.
-
-## 1. Start the database (first time or after a reset)
-
-```bash
-docker compose up -d postgres          # initializes Olist schema + data from db/init/
-```
-
-Wait until the container reports healthy (`docker compose ps`). To start from
-a clean slate:
-
-```bash
-docker compose down -v && docker compose up -d postgres
-```
+Open the checkout in VSCode and select **Dev Containers: Reopen in Container...**.
+Run the commands in this guide inside that container. PostgreSQL starts
+automatically at `postgres:5432`. Configure an [LLM provider](#configuration)
+before running the analyst, manager or benchmarks.
 
 Rebuild the semantic metadata index (pgvector) whenever the database is
 recreated (the script is idempotent, safe to re-run):
@@ -49,6 +33,7 @@ uv run python -m app
 Health check:
 
 ```bash
+curl --fail http://localhost:8000/ready  # checks database connectivity
 curl http://localhost:8000/live     # → {"status":"alive"}
 ```
 
@@ -65,7 +50,7 @@ uv run python -m app.agent --json "How does delivery time relate to review score
 
 `--json` prints the full run state (status, attempts, generated SQL, answers).
 
-## 4. Run the autonomous analytics manager (M7, latest)
+## 4. Run the autonomous analytics manager
 
 Give it a high-level management request. It decomposes it into ≤4 sub-analyses,
 runs each through the analyst agent, and synthesizes a report whose numbers are
@@ -95,24 +80,37 @@ uv run python -m scripts.run_evaluation --out /tmp/eval-full                    
 
 Writes `summary.json`, per-case `results.json`, and `report.md` into `--out`.
 
+For the six manager scenarios, run the structural evaluation separately.
+
+```bash
+uv run python -m scripts.run_manager_evaluation --out /tmp/manager-eval
+```
+
+Both benchmarks make live model calls and can incur provider charges.
+
 ## 6. Test suite & checks
 
 ```bash
-uv run pytest                          # 531 tests (unit + live-DB integration)
+uv run pytest
 ruff check .
 ruff format --check .
 ```
 
-## Configuration (`.env`)
+## Configuration
 
-Everything lives in `analytics-agent/.env` (`.env.example` documents all keys):
+The DevContainer creates `analytics-agent/.env` from `.env.example` if
+the local file is missing. Set provider options in that file or in the
+process environment. Environment variables take precedence. Keep the
+local file private.
 
-* `LLM_PROVIDER`: `openrouter` (hosted, fast) or `llamacpp` (local
-  llama.cpp server on `LLM_BASE_URL`). Default is `llamacpp`.
-* `OPENROUTER_API_KEY` / `OPENROUTER_MODEL`: used when
-  `LLM_PROVIDER=openrouter`.
-  The `opencode` provider is also available (per PLAN.md decision D007;
-  used for the live validation runs).
+Choose `LLM_PROVIDER` from the following options.
+
+* `llamacpp` (default) uses the local server at `LLM_BASE_URL`.
+* `openrouter` uses `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
+* `opencode` uses `OPENCODE_API_KEY` and `OPENCODE_MODEL`.
+
+Other settings include the following.
+
 * `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`: optional tracing. When set,
   every agent/manager run is exported to Langfuse (cloud by default); tracing
   is fail-open and never blocks a run.
@@ -124,10 +122,8 @@ Everything lives in `analytics-agent/.env` (`.env.example` documents all keys):
 
 * The MCP server (step 2) must be running for steps 3–5.
 * The agent/manager take the question as a *positional* argument (quote it).
-* With `LLM_PROVIDER=llamacpp` (local CPU model, ~1–3 tok/s) a manager run can
-  take several minutes; OpenRouter is much faster.
 * The database is strictly read-only from the agent's point of view: every
   query passes through the SQL safety boundary.
-* With `LLM_PROVIDER=openrouter` (and with Langfuse Cloud tracing), questions,
+* With either hosted model provider or Langfuse Cloud tracing, questions,
   generated SQL, and query results are sent to a third-party SaaS; the
   project accepts this tradeoff for development (see PLAN.md D005/D007).

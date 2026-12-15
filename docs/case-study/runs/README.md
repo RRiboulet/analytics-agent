@@ -1,4 +1,4 @@
-# Recorded runs: customer brief answers (Path 1 ticket 02)
+# Recorded runs: customer brief answers
 
 Every brief question (`docs/customer-brief.md`, Q1–Q7) was answered by genuine
 CLI runs of the existing system (analyst: `python -m app.agent`; manager:
@@ -24,11 +24,20 @@ MCP server (`uv run python -m app`) on localhost:8000; Olist PostgreSQL up at
 
 ## Reproduction
 
+Open the [DevContainer](../../../RUNNING.md#1-prepare-the-devcontainer).
+PostgreSQL starts automatically. Start the MCP server in one terminal.
+
 ```bash
 cd /workspace/analytics-agent
-docker compose up -d postgres          # DB up, then wait for healthy
 uv run python -m scripts.seed_metadata # if DB was recreated
-uv run python -m app                   # terminal 1: MCP server
+uv run python -m app
+```
+
+In a second DevContainer terminal, check readiness before running a question.
+
+```bash
+cd /workspace/analytics-agent
+curl --fail http://localhost:8000/ready
 
 # analyst runs (each artifact's exact question is quoted in its answer.md):
 LLM_PROVIDER=openrouter uv run python -m app.agent "<exact question from artifact>"
@@ -64,7 +73,7 @@ SELECT SUM(price) FROM public.order_items oi
   `MANAGER_MAX_ATTEMPTS=4`); both failure modes (hallucinated SQL columns at
   the analyst layer; ungrounded synthesis numbers caught by the groundedness
   boundary) are recorded with the verbatim errors in each artifact. Per the
-  ticket's constraints, no code was modified to work around the failures.
+  original run conditions, no code was modified to work around the failures.
 - Failed analyst attempts (hallucinated `unit_price`/`quantity`,
   `purchase_timestamp`, `customers.zip_code`; invalid `UNION … ORDER BY`;
   the recurring `order_reviews or` reserved-word alias) are listed inside

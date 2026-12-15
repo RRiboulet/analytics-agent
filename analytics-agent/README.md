@@ -37,32 +37,19 @@ Underneath the deployment is a local FastMCP server for querying realistic e-com
 - A **loopback web surface** (`app/web/`, M8) that streams a run's pipeline live and ends
   with the grounded report
 
-This is a local demonstration. Authentication, Azure deployment, and write operations are intentionally outside this first version.
+This is a local demonstration. Cloud deployment and analytics writes are intentionally outside this first version.
 
 ## Prerequisites
 
-Inside the devcontainer everything below is already provided; PostgreSQL runs as a service of `.devcontainer/docker-compose.yml` and is reachable at `postgres:5432` (`DATABASE_URL`/`ADMIN_DATABASE_URL` are set by `containerEnv`). The container has no Docker daemon.
-
-For a run on a bare host instead: Docker, Docker Compose, Python 3.13+ and `uv`.
+Open the repository in the VSCode DevContainer and run commands from
+`/workspace/analytics-agent`. See the [run guide](../RUNNING.md) for the
+manager and benchmark commands.
 
 ## Run locally
 
-1. Create the local environment file:
-
-	```bash
-	cp .env.example .env
-	```
-
-2. Start PostgreSQL.
-
-	Inside the devcontainer there is nothing to do: `devcontainer up` starts the
-	`postgres` service of `.devcontainer/docker-compose.yml` and `postCreate` waits
-	for its TCP listener. On a bare host, use the project file:
-
-	```bash
-	docker compose up -d postgres
-	docker compose ps
-	```
+1. Configure the model provider using the settings documented in `.env.example`.
+2. The DevContainer starts PostgreSQL at `postgres:5432` and supplies the
+   database URLs. No Docker commands are needed.
 
 3. Install Python dependencies:
 
@@ -109,11 +96,9 @@ The query tool is intended for read-only analysis. A client should use the disco
 
 The agent is a standalone consumer of the MCP server. It connects to the configured LLM and to the running MCP server, then runs the LangGraph workflow.
 
-### Choose the LLM provider (llama.cpp or OpenRouter)
+### Choose the LLM provider
 
-`LLM_PROVIDER` selects the backend the agent runs on. Both configurations can stay in `.env` simultaneously; the provider picks the active one.
-
-**`llamacpp` (default)** — local OpenAI-compatible server:
+`LLM_PROVIDER` defaults to the local llama.cpp backend.
 
 ```env
 LLM_PROVIDER=llamacpp
@@ -130,9 +115,10 @@ OPENROUTER_MODEL=openai/gpt-4o-mini   # any model id from https://openrouter.ai/
 # OPENROUTER_BASE_URL=https://openrouter.ai/api/v1  # override only if needed
 ```
 
-With `LLM_PROVIDER=openrouter`, requests go to `{OPENROUTER_BASE_URL}/chat/completions` with `Authorization: Bearer <OPENROUTER_API_KEY>`. A missing key fails fast at startup with a clean `Configuration error` instead of a traceback. The shared per-call settings (`LLM_TIMEOUT_SECONDS`, `LLM_MAX_TOKENS`, `LLM_ANSWER_MAX_TOKENS`) apply to both providers — a hosted model is much faster than a local CPU-served one, so a shorter timeout is safe. Retries, error handling, read-only safety, and Langfuse tracing behave identically on both providers.
-
-**Privacy note:** with `openrouter`, analytical questions, generated SQL and query results are sent to OpenRouter's SaaS (third-party processing). The `llamacpp` path keeps everything local. Switching between them is a one-line `.env` change.
+For OpenCode, set `LLM_PROVIDER=opencode`, `OPENCODE_API_KEY` and
+`OPENCODE_MODEL`. Both hosted providers receive analytical questions,
+generated SQL and query results. Optional Langfuse Cloud tracing can also
+export these data, even when the model runs locally.
 
 With the MCP server running (step 5 above), ask a question:
 
@@ -226,7 +212,7 @@ These steps assume PostgreSQL and the MCP server are already running (see [Run l
 	curl -s http://localhost:8000/ready
 	```
 
-	Expect `{"status": "ready"}`. A `503` with `{"status": "not_ready"}` means PostgreSQL is not reachable — inside the devcontainer check `docker compose -f .devcontainer/docker-compose.yml ps` on the host, on a bare host `docker compose ps`.
+	Expect `{"status": "ready"}`. A `503` with `{"status": "not_ready"}` means PostgreSQL is not reachable. Check the DevContainer PostgreSQL service.
 
 3. Install Node.js if `npx` is not already available:
 
@@ -296,16 +282,6 @@ uv run pytest
 uv run ruff check .
 ```
 
-The unit tests cover SQL validation and the MCP tool response contract without requiring a live database. For a clean database, remove the named volume and initialize it again:
-
-```bash
-# devcontainer: the data volume belongs to the devcontainer stack
-docker compose -f .devcontainer/docker-compose.yml down -v
-docker compose -f .devcontainer/docker-compose.yml up -d postgres
-
-# bare host
-docker compose down -v
-docker compose up -d postgres
-```
+The unit tests cover SQL validation and the MCP tool response contract without requiring a live database.
 
 Never place real database credentials or production data in `.env`, seed files, query examples, or logs.
