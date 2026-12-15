@@ -7,15 +7,16 @@ links the simulated customer brief to recorded Olist runs, including failures.
 See the [run guide](RUNNING.md) for commands. Code paths below are relative
 to `analytics-agent/`.
 
-## Next up — Path 2, public evaluation
+## Path 2 public evaluation
 
-1. Produce dated, committed analyst and manager benchmark reports with
-   reproduction commands and the model settings used.
-2. Explain analyst accuracy, manager structural pass rates, latency, MCP
-   call counts and failure modes. Call counts measure tool usage, not spend.
-3. Add a deterministic GitHub Actions check with `ruff check .` and
-   `uv run pytest`. Database tests self-skip without PostgreSQL. Keep live
-   model benchmarks out of CI.
+The [analyst](docs/evaluation/2026-12-15/analyst.md) matched 24/30 reference
+results and the [manager](docs/evaluation/2026-12-15/manager.md) passed 6/6
+structural checks on OpenRouter DeepSeek V4.1 Flash 1214. The reports include
+settings, commands, latency, tool counts and failure analysis.
+
+[Application CI](.github/workflows/application.yml) runs Ruff and pytest without
+PostgreSQL or hosted inference. Local verification passed with and without
+services. The first GitHub-hosted run remains pending.
 
 The [portfolio roadmap](docs/fde-portfolio-roadmap.md) defines the remaining
 scope. Paths 5 and 3 follow Path 2, then Path 4 and ongoing Path 6.

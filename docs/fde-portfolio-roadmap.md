@@ -72,10 +72,9 @@ The [customer brief](customer-brief.md), [case study](case-study.md),
 shipped on 2026-12-06.
 
 ### Path 2: Publish the evaluation story
-The eval harness exists (M6/M7.6) but is internal. Extend it into a public,
-quotation-ready artifact: benchmark report in the repo, deterministic test suite in CI,
-a page/section that states accuracy, cost (MCP calls), latency and failure
-modes honestly.
+The [dated evaluation reports](evaluation/2026-12-15/)
+document accuracy, structural checks, MCP call counts, latency and failure
+modes. The application workflow runs deterministic tests separately.
 Signal: "turning field judgments into evals", the single biggest
 differentiator between a demo and a deployed system.
 
@@ -154,5 +153,5 @@ shared token. Audit logging and cloud deployment remain in Path 3.
 
 ## 6. Next step
 
-[Path 2](../PLAN.md) is next. Publish reproducible evaluation results
-and add deterministic CI before starting frontend or deployment work.
+The [Path 2 reports and CI workflow](../PLAN.md) are ready for a first
+GitHub-hosted check. Paths 5 and 3 follow.

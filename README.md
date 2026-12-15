@@ -25,8 +25,22 @@ demonstration:
 - a **loopback web surface** that streams a run's pipeline live and ends with that report
 - **evaluation tooling** (deterministic reference-SQL benchmark) and observability for the full workflow
 
-The manager and simulated deployment are complete. [Path 2](PLAN.md)
-will publish reproducible benchmark reports and add deterministic CI checks.
+## Olist evaluation · 15 December 2026
+
+Both suites used DeepSeek V4.1 Flash 1214 through OpenRouter.
+
+| Benchmark | Result | Mean time per case | MCP calls |
+|---|---|---:|---:|
+| [Analyst](docs/evaluation/2026-12-15/analyst.md) | 24/30 reference results matched (80.0%) | 4.761 s | 120 |
+| [Manager](docs/evaluation/2026-12-15/manager.md) | 6/6 structural passes (100.0%) | 90.248 s | 146 |
+
+The analyst missed six references, including two cases where the output
+columns differed. The manager checks cover completion, question budgets,
+evidence and grounding. They cannot establish business correctness.
+MCP counts measure tool usage. Both reports include reproduction commands.
+
+[Application CI](.github/workflows/application.yml) runs Ruff and pytest
+on pushes and pull requests. Live model evaluations run separately.
 
 ## Repository layout
 
