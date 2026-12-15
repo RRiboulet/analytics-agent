@@ -1,0 +1,3 @@
+interface:
+  display_name: "Prevent Recurrence"
+  short_description: "Prevent repeated failures with a tested guard"

@@ -1,5 +1,5 @@
 {
-    "name": "PI-Agent-Python-DevContainer",
+    "name": "Analytics Agent",
     "dockerComposeFile": "docker-compose.yml",
     "service": "devcontainer",
     "workspaceFolder": "/workspace",

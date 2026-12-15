@@ -6,6 +6,7 @@ services:
     volumes:
       - ..:/workspace:cached
       - pi-config:/home/vscode/.pi
+      - codex-config:/home/vscode/.codex
     command: sleep infinity
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -50,9 +51,8 @@ services:
       start_period: 30s
 
 volumes:
-  # Private to this project: no other container mounts it. The explicit name is
-  # the one Compose already derived, kept so the existing volume (and its
-  # sessions) is reused rather than silently replaced by an empty one.
+  # Scope Codex state to the Compose project. Keep the existing Pi volume name.
+  codex-config:
   pi-config:
     name: analytics-agent_devcontainer_pi-config
   analytics-postgres:

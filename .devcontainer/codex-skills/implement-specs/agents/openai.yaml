@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implement Specs"
+  short_description: "Coordinate parallel workers across specs and tickets"
+policy:
+  allow_implicit_invocation: false

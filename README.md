@@ -49,11 +49,22 @@ The long-term goal is an **Autonomous Analytics Manager**; see [`PLAN.md`](PLAN.
 
 ## Development environment
 
-The project is developed inside a VSCode Dev Container providing Python 3.13, `uv`, Node.js, the `pi` coding agent, tmux, and PostgreSQL as a service of the devcontainer's own compose stack (`postgres:5432`, data on the explicitly named `analytics-postgres` volume). There is no Docker daemon inside the container. Open the repo in VSCode and select **Dev Containers: Reopen in Container...**, or on a headless host use `devc analytics-agent` from `my-agent-setup`.
+The project is developed inside a VSCode Dev Container providing Python 3.13, `uv`, Node.js, Codex, Pi, tmux, and PostgreSQL as a service of the devcontainer's own compose stack (`postgres:5432`, data on the explicitly named `analytics-postgres` volume). There is no Docker daemon inside the container. Open the repo in VSCode and select **Dev Containers: Reopen in Container...**, or on a headless host use `devc analytics-agent` from `my-agent-setup`.
+
+## Codex
+
+Run `codex` inside the container. For a first sign-in on a headless host,
+run `codex login --device-auth` inside the container. The private
+`codex-config` volume keeps settings and sessions across rebuilds.
+
+The image installs general skills from `.devcontainer/codex-skills/` into
+`/etc/codex/skills/`. Rebuild to refresh these or the pinned CLI. The three
+analytics skills in `.agents/skills/` load directly from the checkout.
+See [AGENTS.md](AGENTS.md) for the planning and implementation commands.
 
 ## Pi agent extensions
 
-The pi extensions and skills come from [RRiboulet/my-agent-setup](https://github.com/RRiboulet/my-agent-setup), not from a vendored copy. The image clones the tag recorded in `.devcontainer/pi-agent-setup.version` to `/opt/pi-packages/my-agent-setup`, outside the persistent agent dir, and `postCreate.sh` points the container's own settings at that path. The pin is recorded once in `.devcontainer/pi-agent-setup.version` and names a released tag, so a bump is a conscious step; its CI check and `postCreate` both fail if the recorded pin, the Dockerfile and the running image drift apart.
+The pi extensions and skills come from [RRiboulet/my-agent-setup](https://github.com/RRiboulet/my-agent-setup), not from a vendored copy. The image clones the tag recorded in `.devcontainer/my-agent-setup.version` to `/opt/pi-packages/my-agent-setup`, outside the persistent agent dir, and `postCreate.sh` points the container's own settings at that path. The pin is recorded once in `.devcontainer/my-agent-setup.version` and names a released tag, so a bump is a conscious step; its CI check and `postCreate` both fail if the recorded pin, the Dockerfile and the running image drift apart.
 
 The review-triage policy comes from `.devcontainer/pi/review-triage.json` and is seeded into the container's agent dir only when that dir has no `review-triage.json` yet, so a fresh volume or another host gets the same judge and reviewers while an edit made inside a running container survives a rebuild.
 

@@ -2,7 +2,7 @@
 
 ## Development Environment
 
-This project is developed inside a **VSCode DevContainer** purpose-built for the **pi coding agent**.
+This project is developed inside a **VSCode DevContainer** with **Codex** and **Pi**.
 
 Do **not** perform development work on the local host. All development commands, tests, dependency management, database operations, and application execution must happen inside the DevContainer.
 
@@ -18,7 +18,7 @@ The container provides:
 * Python 3.13
 * `uv` for Python dependency management
 * Node.js LTS
-* the `pi` coding agent
+* the `codex` and `pi` coding agents
 * git
 * ruff
 * pytest
@@ -31,9 +31,27 @@ the app reaches it at `postgres:5432` — `containerEnv` sets `DATABASE_URL` and
 which remain correct for a host run. On container startup the project environment
 is prepared and the server waits for PostgreSQL's TCP listener.
 
+The image installs the pinned Codex CLI and copies general skills from
+`.devcontainer/codex-skills/` to `/etc/codex/skills/`, outside Pi’s search
+path. Rebuild after changing either. The private
+`codex-config` volume stores `~/.codex` across rebuilds. Sign in inside the
+container with `codex login` on first use. Never copy host credentials.
+Use `$handoff` to save a continuation note.
+
+For planning, use `$grilling` to resolve design decisions, `$to-spec` to write
+the spec and `$to-tickets` to break it into verifiable outcomes. Use
+`$implement` for one ticket, `$implement-spec` for one spec in dependency
+order or `$implement-specs` for a coordinated swarm across one or more specs.
+
+Use `$architect` for design choices, `$prevent-recurrence` for repeated
+defects and `$recall` to recover project context. Three skills live in the
+checkout under `.agents/skills/` and apply only to this project. Use
+`$run-evals` for benchmark comparisons, `$sql-safety` for read-only access
+checks and `$trace-agent` for diagnosing runs.
+
 The pi extensions and skills are not vendored here. The image bakes
 [RRiboulet/my-agent-setup](https://github.com/RRiboulet/my-agent-setup) at the tag
-in `.devcontainer/pi-agent-setup.version` under `/opt/pi-packages/my-agent-setup`,
+in `.devcontainer/my-agent-setup.version` under `/opt/pi-packages/my-agent-setup`,
 and `postCreate.sh` declares that baked path in the container's own agent
 settings. No other container shares the volume, the package, or any credential
 with this one.
@@ -48,7 +66,9 @@ a different release than the checkout pins.
 
 ## Working Directory
 
-Coordination and planning docs (`AGENTS.md`, `PLAN.md`) live at the repo root `/workspace`.
+Coordination and planning docs (`AGENTS.md`, `PLAN.md`) live at the checkout root.
+The main checkout is `/workspace`. In a linked worktree, use its own root from
+`git rev-parse --show-toplevel` for all commands.
 
 The project code lives in `analytics-agent/` — the **permanent project home**.
 
@@ -71,6 +91,11 @@ If implementation reveals that a decision in `PLAN.md` is incorrect, unsafe, unn
 Do not implement future milestones unless explicitly requested.
 
 ## Subagents
+
+In Codex, use its available tools directly. Delegate only when authorized.
+The following commands and concurrency settings apply only to Pi.
+
+### Pi
 
 Subagents are non-blocking. `subagent` returns immediately; the main session stays interactive while children run in their own tmux sessions.
 
