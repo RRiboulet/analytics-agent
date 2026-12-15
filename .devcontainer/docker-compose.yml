@@ -51,9 +51,8 @@ services:
       start_period: 30s
 
 volumes:
-  # Private per-agent settings and sessions. Preserve the existing Pi volume name.
+  # Scope Codex state to the Compose project. Keep the existing Pi volume name.
   codex-config:
-    name: analytics-agent_devcontainer_codex-config
   pi-config:
     name: analytics-agent_devcontainer_pi-config
   analytics-postgres:
