@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Spec"
+  short_description: "Write a spec with traceable acceptance criteria"
+policy:
+  allow_implicit_invocation: false

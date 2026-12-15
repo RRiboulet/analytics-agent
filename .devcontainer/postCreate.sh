@@ -16,6 +16,13 @@ AGENT_DIR=/home/vscode/.pi/agent
 # atomically under umask 077. A second run converges without changes.
 bash "$DEV/prepare-pi-config-volume.sh" /home/vscode/.pi
 
+# A reused private volume can retain a previous host UID after remapping.
+CODEX_DIR=/home/vscode/.codex
+if [ ! -O "$CODEX_DIR" ]; then
+  sudo chown -R --no-dereference "$(id -u):$(id -g)" "$CODEX_DIR"
+fi
+chmod 700 "$CODEX_DIR"
+
 # The workspace bind mount is not the prep script's subject; only pay for the
 # recursive chown when the checkout is not already writable.
 if [ ! -w "$REPO" ]; then

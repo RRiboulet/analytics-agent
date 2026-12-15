@@ -124,3 +124,10 @@ RUN git config --system credential.https://github.com.helper '' \
 # anything an image layer writes under /workspace. A build-time `uv venv &&
 # uv sync` would therefore be discarded and silently repeated at runtime by
 # postCreate. The venv is created by postCreate.sh, in the mounted workspace.
+
+# Keep the CLI and skills in the image so a state volume cannot mask updates.
+RUN npm install -g --no-audit --no-fund @openai/codex@0.177.4 \
+    && test "$(codex --version)" = "codex-cli 0.177.4" \
+    && install -d -m 0700 -o vscode -g vscode /home/vscode/.codex
+# Pi also reads ~/.agents/skills. Only Codex should load these general skills.
+COPY .devcontainer/codex-skills/ /etc/codex/skills/

@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Tickets"
+  short_description: "Create scoped tickets and validate dependencies"
+policy:
+  allow_implicit_invocation: false

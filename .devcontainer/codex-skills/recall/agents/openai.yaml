@@ -1,0 +1,5 @@
+interface:
+  display_name: "Recall"
+  short_description: "Recover project decisions and the next step"
+policy:
+  allow_implicit_invocation: false
